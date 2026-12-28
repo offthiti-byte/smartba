@@ -1,3 +1,6 @@
+# SmartBA
+Live: https://offthiti-byte.github.io/smartba/
+
 # AcadEva แฟ้มหลักฐาน
 
 เว็บแอปแบบไฟล์นิ่ง ไม่ต้องมีเซิร์ฟเวอร์และไม่ต้อง build เปิดได้ทั้งมือถือและคอมพิวเตอร์
