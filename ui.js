@@ -81,7 +81,7 @@
       if (!old) return [`เพิ่ม${name}`];
       if (d.trashed && !old.trashed) return [`ลบ${name} (ย้ายไปถังขยะ)`];
       if (!d.trashed && old.trashed) return [`กู้คืน${name}`];
-      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้'], ['amount', 'จำนวนเงิน'], ['team', 'ผู้ร่วมผลงาน'], ['ref', 'เลขอ้างอิง']]
+      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้'], ['amount', 'จำนวนเงิน'], ['team', 'ผู้ร่วมผลงาน'], ['ref', 'เลขอ้างอิง'], ['impact', 'ผลที่เกิดขึ้น']]
         .filter(([k]) => !same(old[k], d[k])).map(([, label]) => label);
       const files = x => x.files.map(f => [f.id, f.range || '']);
       if (!same(files(old), files(d))) what.push('ไฟล์แนบหรือหน้าที่พิมพ์');
@@ -580,10 +580,11 @@
     const amount = h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: ev.amount ?? '' });
     const team = h('input', { value: ev.team || '', maxLength: 300, placeholder: 'เช่น ชื่อ นามสกุล, ชื่อ นามสกุล' });
     const ref = h('input', { value: ev.ref || '', maxLength: 200, placeholder: 'เช่น DOI เลขที่คำสั่ง หรือเลขสัญญาทุน' });
-    const extra = () => [amount.value, team.value.trim(), ref.value.trim()];
+    const impact = h('textarea', { value: ev.impact || '', maxLength: 600, placeholder: 'เช่น ผู้รับบริการ 40 คน หรือนำไปใช้ในรายวิชา' });
+    const extra = () => [amount.value, team.value.trim(), ref.value.trim(), impact.value.trim()];
     const read = () => {
-      const [a, m, r] = extra();
-      return Object.assign(ev, { title: title.value.trim(), date: date.value, note: note.value.trim(), link: link.value.trim(), amount: a === '' ? undefined : Number(a), team: m || undefined, ref: r || undefined });
+      const [a, m, r, im] = extra();
+      return Object.assign(ev, { title: title.value.trim(), date: date.value, note: note.value.trim(), link: link.value.trim(), amount: a === '' ? undefined : Number(a), team: m || undefined, ref: r || undefined, impact: im || undefined });
     };
 
     async function addHere(l) {
@@ -624,6 +625,7 @@
       isHead() ? headNote() : h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
       h('label.f', null, 'บันทึกเพิ่มเติม', note, h('small', null, 'เช่น บทบาทของคุณ จะพิมพ์ใต้ชื่อหลักฐาน')), h('label.f', null, 'ลิงก์ (ถ้ามี)', link, h('small', null, 'ข้อมูลที่อยู่บนเว็บ เช่น ตารางสอน ให้จับภาพหน้าจอมาแนบหรือวางด้วย Ctrl+V / ⌘V คู่กับลิงก์ เพราะหน้าเว็บอาจเปลี่ยนภายหลัง')),
       h('details.group', { open: extra().some(Boolean) }, h('summary', null, 'ข้อมูลสำหรับ EdPEx (ไม่บังคับ)'),
+        h('label.f', null, 'ผลที่เกิดขึ้น', impact),
         h('label.f', null, 'จำนวนเงิน (บาท)', amount, h('small', null, 'รายรับบริการวิชาการหรือทุนวิจัย ถ้ามี')),
         h('label.f', null, 'ผู้ร่วมผลงาน', team),
         h('label.f', null, 'เลขอ้างอิงผลงาน', ref, h('small', null, 'ถ้าทำร่วมกันหลายท่าน ให้ใส่เลขเดียวกัน ผู้รวมข้อมูลจะได้นับครั้งเดียว'))),

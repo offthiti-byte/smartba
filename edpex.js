@@ -27,11 +27,11 @@
 
   async function workbook({ evs, year, profile, kpiName }) {
     const list = rows(evs, year);
-    const head = ['ปีงบประมาณ', 'รอบ', 'ชื่อ-นามสกุล', 'ตำแหน่ง', 'สาขาวิชา', 'ชื่อกิจกรรมหรือผลงาน', 'วันที่', 'ตัวชี้วัด', 'ชื่อตัวชี้วัด', 'หมวด EdPEx', 'จำนวนเงิน (บาท)', 'ผู้ร่วมผลงาน', 'เลขอ้างอิง', 'ลิงก์', 'กุญแจตรวจซ้ำ'];
+    const head = ['ปีงบประมาณ', 'รอบ', 'ชื่อ-นามสกุล', 'ตำแหน่ง', 'สาขาวิชา', 'ชื่อกิจกรรมหรือผลงาน', 'วันที่', 'ตัวชี้วัด', 'ชื่อตัวชี้วัด', 'หมวด EdPEx', 'จำนวนเงิน (บาท)', 'ผู้ร่วมผลงาน', 'เลขอ้างอิง', 'ผลที่เกิดขึ้น', 'ลิงก์', 'กุญแจตรวจซ้ำ'];
     const data = list.map(({ e, periods }) => [
       [...new Set(periods.map(fiscal))].join(', '), periods.map(p => `${p.split('-')[1]}/${fiscal(p)}`).join(', '),
       profile.name, profile.position, profile.major, e.title, e.date || '', e.kpis.join(', '), e.kpis.map(kpiName).join(' / '),
-      groups(e.kpis).join(', '), e.amount === '' || e.amount == null ? '' : Number(e.amount), e.team || '', e.ref || '', e.link || '', dupKey(e)]);
+      groups(e.kpis).join(', '), e.amount === '' || e.amount == null ? '' : Number(e.amount), e.team || '', e.ref || '', e.impact || '', e.link || '', dupKey(e)]);
     const sum = [['หมวด EdPEx', 'คำอธิบาย', 'จำนวนผลงาน (ชิ้น)', 'จำนวนเงินรวม (บาท)'],
       ...[...MAP, [NONE, 'ตัวชี้วัดที่ยังไม่ได้จับคู่']].map(([id, text]) => {
         const of = list.filter(x => groups(x.e.kpis).includes(id));
@@ -42,9 +42,10 @@
       [''], ['วิธีรวมของคณะ'],
       ['1) คัดลอกแถวข้อมูลในแผ่น "ผลงาน" ของทุกท่านมาต่อกันในตารางเดียว'],
       ['2) จัดเรียงตามคอลัมน์ "กุญแจตรวจซ้ำ" แถวที่กุญแจตรงกันมักเป็นผลงานเดียวกัน ให้นับครั้งเดียว และตรวจด้วยตาอีกครั้ง'],
+      ['ผู้ดูแลใช้หน้า "รวมข้อมูล EdPEx" (admin.html) แทนการคัดลอกเองได้'],
       ['3) อย่าบวกแผ่น "สรุป" ของแต่ละท่านเข้าด้วยกัน เพราะผลงานร่วมจะถูกนับซ้ำ'],
       ['ผลงานหนึ่งชิ้นอยู่ได้หลายหมวด ยอดรวมทุกหมวดจึงอาจมากกว่าจำนวนผลงาน']];
-    return pack([['ผลงาน', [head, ...data], [12, 8, 26, 18, 16, 46, 12, 14, 50, 18, 16, 30, 20, 30, 30]],
+    return pack([['ผลงาน', [head, ...data], [12, 8, 26, 18, 16, 46, 12, 14, 50, 18, 16, 30, 20, 46, 30, 30]],
       ['สรุป', sum, [16, 64, 20, 20]], ['การจับคู่และวิธีรวม', how, [16, 64, 60]]]);
   }
 
@@ -66,5 +67,5 @@
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  window.Edpex = { rows, workbook };
+  window.Edpex = { rows, workbook, pack, groups, squash, MAP, NONE };
 })();
