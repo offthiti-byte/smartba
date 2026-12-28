@@ -198,7 +198,7 @@
       new D.TextRun({ children: [D.PageNumber.CURRENT], font: F, size: 24 }), run('/', { size: 24 }),
       new D.TextRun({ children: [D.PageNumber.TOTAL_PAGES], font: F, size: 24 })] })] }) });
     return D.Packer.toBlob(new D.Document({
-      title: 'แฟ้มหลักฐานการประเมินผลสัมฤทธิ์ของงาน', creator: book.profile.name || 'AcadEva',
+      title: 'แฟ้มหลักฐานการประเมินผลสัมฤทธิ์ของงาน', creator: book.profile.name || 'BA Folio',
       styles: { default: { document: { run: { font: F, size: 28, language: { value: 'en-US', bidirectional: 'th-TH' } } },
         heading1: { run: { font: F, size: 32, bold: true, color: '000000' }, paragraph: { spacing: { before: 0, after: 0 } } } } },
       sections: [

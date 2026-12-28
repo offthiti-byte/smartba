@@ -172,3 +172,44 @@ input:read-only { background: var(--soft); }
 .top .mark { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; padding: 3px; }
 .top .id { margin-right: auto; }
 .faculty { display: block; width: 180px; max-width: 60%; margin: 8px auto 16px; background: #fff; border-radius: 16px; padding: 10px; }
+
+/* ---------- สีสันและสีแดงตอนเลือก ---------- */
+:root { --bg: #e8f2fd; --pick: #d01f36; --pick-soft: #fdebed; --c1: #2563c9; --c2: #0e8a77; --c3: #b4530a; --c4: #7a3fc0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pick: #ff8090; --pick-soft: #47202a; --c1: #8ab6ff; --c2: #5fd3bd; --c3: #ffb066; --c4: #c9a2f5; } }
+:root[data-theme="dark"] { --pick: #ff8090; --pick-soft: #47202a; --c1: #8ab6ff; --c2: #5fd3bd; --c3: #ffb066; --c4: #c9a2f5; }
+body { background-image: radial-gradient(60rem 30rem at 100% 10%, rgb(53 192 238 / .22), transparent), radial-gradient(50rem 30rem at 0 80%, rgb(208 31 54 / .09), transparent); background-attachment: fixed; }
+.top { max-width: none; padding-inline: max(16px, calc(50vw - 444px)); background: linear-gradient(105deg, #22215f, #2b2a7a 55%, #1b7fbe); color: #fff; margin-bottom: 8px; }
+.top h1 { color: #fff; }
+.top .muted { color: #d6e9fa; }
+.top .period select { background: #fff; color: #161a33; }
+.hero { background: linear-gradient(150deg, #22215f, #34339a 60%, #1b6fae); margin-top: -12px; }
+.card { border-radius: 16px; border-top: 4px solid #35c0ee; box-shadow: 0 6px 18px rgb(34 33 95 / .10); }
+main > .card:nth-of-type(4n+2) { border-top-color: var(--c2); }
+main > .card:nth-of-type(4n+3) { border-top-color: var(--c3); }
+main > .card:nth-of-type(4n+4) { border-top-color: var(--c4); }
+.ttl { display: flex; align-items: center; gap: 10px; }
+.chip { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: #2563c9; }
+.chip.c2 { background: #0e8a77; } .chip.c3 { background: #b4530a; } .chip.c4 { background: #7a3fc0; } .chip.red { background: #d01f36; }
+.banner { display: flex; align-items: center; gap: 14px; }
+.banner img { width: 96px; flex: none; }
+.banner b { display: block; font-size: 1.25rem; color: var(--brand); }
+.banner { background: #fff; color: #161a33; border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 18px rgb(34 33 95 / .10); }
+.banner b { color: #2b2a7a; }
+.stats { gap: 8px; }
+.stat { border-radius: 14px; background: var(--card); box-shadow: 0 4px 12px rgb(34 33 95 / .09); border-bottom: 4px solid var(--c1); }
+.stat + .stat { border-left: 0; }
+.stat:nth-child(2) { border-bottom-color: var(--c2); } .stat:nth-child(3) { border-bottom-color: var(--c3); }
+.stat .ic { width: 30px; height: 30px; color: var(--c1); } .stat:nth-child(2) .ic { color: var(--c2); } .stat:nth-child(3) .ic { color: var(--c3); }
+.btn:not(.main):not(.danger) .ic { color: var(--c1); }
+.add .btn:nth-child(2), .btn.alt { background: linear-gradient(120deg, #0e7490, #0e8a77); border-color: transparent; color: #fff; }
+.tabs button .ic { width: 26px; height: 26px; color: var(--c1); }
+.tabs button:nth-child(2) .ic { color: var(--c2); } .tabs button:nth-child(3) .ic { color: var(--c3); } .tabs button:nth-child(4) .ic { color: var(--c4); }
+.tabs [aria-current] { color: var(--pick); border-top-color: var(--pick); background: var(--pick-soft); }
+.tabs [aria-current] .ic { color: var(--pick) !important; }
+.btn:not(:disabled):active, .btn.main:not(:disabled):active, .opt:not(:disabled):active, .kpi:active, .stat:active { background: var(--pick); border-color: var(--pick); color: #fff; }
+.btn:active .ic, .stat:active .ic { color: #fff; }
+.opt[aria-pressed="true"] { border-color: var(--pick); background: var(--pick-soft); }
+.seg [aria-pressed="true"] { background: #d01f36; border-color: #d01f36; color: #fff; }
+.check input { accent-color: var(--pick); }
+label.f input:focus, label.f textarea:focus, label.f select:focus, .search:focus { border-color: var(--pick); outline-color: var(--pick); }
+@media (min-width: 700px) { .tabs [aria-current] { border-bottom-color: var(--pick); } .hero { margin-top: 0; } }

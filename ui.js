@@ -27,6 +27,9 @@
     return s;
   }
 
+  const title = (ic, text, c = '') => h('h2.ttl', null, h('span.chip' + (c && '.' + c), null, icon(ic)), text);
+  const banner = () => h('div.banner', null, h('img', { src: 'logo.png', alt: 'ตราคณะบริหารธุรกิจ' }), h('div', null, h('b', null, 'BA Folio'), h('span', null, 'แฟ้มผลงานอาจารย์ คณะบริหารธุรกิจ มทร.รัตนโกสินทร์')));
+
   /* ---------- วันที่และรอบ ---------- */
   const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
   window.thaiDate = s => { const [y, m, d] = s.split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y + 543}`; };
@@ -393,7 +396,7 @@
       } }),
       codes.map(c => h('section.group.ev-group', null, h('h2', null, `${c} ${kpi(c).name}`),
         !s[c] && h('p.warn', null, 'ข้อนี้ยังไม่ได้เลือกใช้ในรอบนี้ หลักฐานจะไม่ถูกพิมพ์'), evOf(c).map(e => evCard(e)))),
-      !all.length && h('div.card', null, h('h2', null, 'เริ่มจากถ่ายรูปหลักฐานสักชิ้น'),
+      !all.length && h('div.card', null, title('camera', 'เริ่มจากถ่ายรูปหลักฐานสักชิ้น', 'c2'),
         h('p.muted', null, 'เช่น คำสั่งแต่งตั้ง เกียรติบัตร หรือรูปกิจกรรม เลือกหลายรูปพร้อมกันได้ แล้วเลือกตัวชี้วัดทีหลัง')),
       old.length > 0 && h('section.group', null, h('h2', null, 'จากรอบก่อนที่ยังใช้ได้'),
         old.map(e => h('article.card', null, h('div.ev', null, thumb(e), h('div', null, h('h3', null, e.title), h('p.muted', null, `ข้อ ${e.kpis.join(', ')} · ${e.periods.map(shortPeriod).join(', ')}`))),
@@ -532,7 +535,7 @@
     const gap = n => Array.from({ length: PARTS[n].count - codes[n - 1].length }, () => h('button.bar.none', { 'aria-label': `เลือกตัวชี้วัดส่วนที่ ${n}`, onclick: () => addKpi(n) }, h('span.num'), h('span.track'), h('span.dot'), h('span.code', null, '+')));
     const stat = (ic, n, t, on) => h('button.stat', { onclick: on }, icon(ic), h('b', null, String(n)), h('span', null, t));
     return [
-      h('section.hero', null,
+      h('section.hero', null, banner(),
         h('div.hero-top', null, h('div', null, h('p', null, 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
           h('p.when', null, icon('calendar-days'), days < 0 ? 'รอบนี้สิ้นสุดแล้ว' : days === 0 ? 'รอบนี้สิ้นสุดวันนี้' : `เหลือ ${days} วันในรอบนี้`)),
         h('div.bars', null, [1, 2, 3, 4].map(n => h('div.set', { style: `flex:${PARTS[n].count}` }, h('div.cols', null, codes[n - 1].map(bar), gap(n)), h('p', null, `ส่วน ${n}`)))),
@@ -554,12 +557,12 @@
   function viewKpi() {
     const s = sel(), n = Object.keys(s).length;
     return [
-      h('div.card', null, h('div.row.between', null, h('h2', null, 'คะแนนประเมินตนเอง'), h('span.lvl', null, `${total(s)}/80`)),
+      h('div.card', null, h('div.row.between', null, title('star', 'คะแนนประเมินตนเอง', 'c3'), h('span.lvl', null, `${total(s)}/80`)),
         h('p.muted', null, n < 16 ? `เลือกแล้ว ${n} จาก 16 ตัวชี้วัด` : 'เลือกครบ 16 ตัวชี้วัดแล้ว'),
         h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดส่วนไหน')),
       [1, 2, 3, 4].map(p => {
         const have = inPart(p, s), P = PARTS[p];
-        return h('section.card', null, h('div.row.between', null, h('h2', null, `ส่วนที่ ${p} ${P.short}`), h('span.muted', null, `${have.length}/${P.count} ข้อ`)), h('p.muted', null, P.rule),
+        return h('section.card', null, h('div.row.between', null, title(['book-open', 'list-checks', 'star', 'circle-check'][p - 1], `ส่วนที่ ${p} ${P.short}`, ['', 'c2', 'c3', 'c4'][p - 1]), h('span.muted', null, `${have.length}/${P.count} ข้อ`)), h('p.muted', null, P.rule),
           h('div', null, have.map(c => h('button.kpi', { onclick: () => editKpi(c) }, h('span', null, h('b', null, c), ` ${kpi(c).name} `, MUST.includes(c) && h('span.tag', null, 'บังคับ'),
             h('small', { className: evOf(c).length ? 'muted' : 'warn', style: 'display:block' }, evOf(c).length ? `หลักฐาน ${evOf(c).length} รายการ` : 'ยังไม่มีหลักฐาน')),
           h('span.lvl', null, s[c].level ? `${s[c].level}/5` : h('small', null, 'ให้คะแนน'))))),
@@ -675,7 +678,7 @@
         h('p.muted', null, 'แอปไม่เห็นรหัสผ่านของคุณ อาจารย์ท่านอื่นและผู้ดูแลแอปเปิดดูหลักฐานของคุณไม่ได้'));
     }
     const own = h('input', { type: 'checkbox' });
-    return h('section.card', null, h('h2', null, 'เก็บหลักฐานใน Google Drive ของคุณ'),
+    return h('section.card', null, title('cloud', 'เก็บหลักฐานใน Google Drive ของคุณ'),
       Drive.verified && h('p', null, 'เข้าด้วย ', h('b', null, Drive.verified)),
       h('p', null, 'กดอนุญาตเพื่อให้แอปเก็บหลักฐานใน Drive ของคุณ แอปเห็นเฉพาะไฟล์ที่แอปสร้างเอง'),
       h('button.btn.main', { onclick: e => busy(e.target, 'กำลังเปิดแฟ้ม', async say => { await sync(say); Drive.setPrivate(own.checked); render(); }) }, 'เปิดแฟ้มของฉัน'),
@@ -763,26 +766,26 @@
     if (waiting) warns.push(`มีหลักฐาน ${waiting} รายการที่ยังไม่เลือกตัวชี้วัด จะไม่ถูกพิมพ์`);
     if (off) warns.push(`มีหลักฐาน ${off} รายการอยู่ในข้อที่ไม่ได้ใช้รอบนี้ จะไม่ถูกพิมพ์`);
     return [
-      h('section.card', null, h('h2', null, 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
+      h('section.card', null, title('user-round', 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
         h('button.btn', { onclick: editOwner }, 'แก้ไขชื่อและสาขา'),
         h('p.muted', null, b.form.evName ? `ผู้ประเมิน: ${b.form.evName}` : 'ยังไม่ได้ใส่ชื่อผู้ประเมิน'), h('button.btn', { onclick: editForm }, 'ผู้ประเมิน วันที่ลงนาม และความเห็น')),
       warns.length > 0 && h('div.note', null, h('b', null, 'พิมพ์ได้เลย แต่ควรตรวจก่อน'), h('ul', null, warns.map(t => h('li', null, t)))),
-      h('section.card', null, h('h2', null, 'แฟ้ม A4'), h('p.muted', null, 'ปกแฟ้ม สารบัญพร้อมเลขหน้า ใบสรุป 2 แผ่น แล้วต่อด้วยหลักฐานเรียงตามเลขตัวชี้วัด หน้าละแผ่น ทุกแผ่นมีชื่อตัวชี้วัด กิจกรรม และวันที่'),
+      h('section.card', null, title('printer', 'แฟ้ม A4', 'red'), h('p.muted', null, 'ปกแฟ้ม สารบัญพร้อมเลขหน้า ใบสรุป 2 แผ่น แล้วต่อด้วยหลักฐานเรียงตามเลขตัวชี้วัด หน้าละแผ่น ทุกแผ่นมีชื่อตัวชี้วัด กิจกรรม และวันที่'),
         h('p.muted', null, 'ตรวจแบบไม่ใช้กระดาษ: ส่งไฟล์ PDF ให้ผู้ประเมิน เปิดบน iPad หรือคอมพิวเตอร์ พิมพ์คะแนนลงในช่องหรือเขียนด้วยปากกาได้ แตะรายการในสารบัญเพื่อไปหน้านั้น'),
         h('button.btn.main', { onclick: e => busy(e.target, 'กำลังจัดแฟ้ม', preview) }, icon('printer'), inClaude ? 'เปิดดูทั้งแฟ้มและบันทึก PDF' : 'เปิดดูทั้งแฟ้มและพิมพ์'),
         h('button.btn', { onclick: e => busy(e.target, 'กำลังสร้าง Word', async say => { const bk = book(); await download(fileName('docx'), await Book.word(bk, await Book.sheets(bk, store.getFile, say))); }) }, icon('file-text'), 'บันทึกเป็น Word (แก้ไขได้)')),
-      h('section.card', null, h('h2', null, 'แบบ มทร.พม. 2/1-7'), h('p.muted', null, 'แบบข้อตกลงฉบับเต็มที่กรอกเป้าหมาย ผลการดำเนินงาน คะแนน และรายการหลักฐานให้แล้ว'),
+      h('section.card', null, title('file-spreadsheet', 'แบบ มทร.พม. 2/1-7', 'c2'), h('p.muted', null, 'แบบข้อตกลงฉบับเต็มที่กรอกเป้าหมาย ผลการดำเนินงาน คะแนน และรายการหลักฐานให้แล้ว'),
         h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => download(fileName('xlsx').replace('แฟ้มประเมิน', 'แบบ_มทรพม_2-1-7'), await Book.excel(book()))) }, icon('file-spreadsheet'), 'บันทึกเป็น Excel (แก้ไขได้)')),
-      Drive.on && h('section.card', null, h('h2', null, 'Google Drive ของคุณ'),
+      Drive.on && h('section.card', null, title('cloud', 'Google Drive ของคุณ'),
         h('p.muted', null, Drive.owner ? `บัญชี ${Drive.owner} แยกโฟลเดอร์ตามรอบประเมิน` : 'หลักฐานจะอยู่ใน Drive ของคุณเอง แยกโฟลเดอร์ตามรอบ และเปิดใช้ได้ทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเท่านั้น'), driveButton('btn'),
         h('button.btn', { onclick: async e => { const b = e.target; if (await confirmBox('ออกจากระบบ?', 'แอปจะเก็บลง Drive ให้ครบก่อน แล้วลบสำเนาและคีย์ Gemini ออกจากเครื่องนี้', 'ออกจากระบบ')) { await busy(b, 'กำลังออก', logout); render(); } } }, 'ออกจากระบบ'),
         h('p.muted', null, 'ถ้าใช้เครื่องร่วมกับผู้อื่น ให้ออกจากระบบทุกครั้ง')),
-      h('section.card', null, h('h2', null, 'ข้อมูลแต่ละรอบ'), h('p.muted', null, 'รอบเก่าเก็บไว้ดูย้อนหลังได้ และหลักฐานที่ยังไม่หมดอายุจะขึ้นให้ใช้ซ้ำในรอบใหม่เอง'),
+      h('section.card', null, title('archive', 'ข้อมูลแต่ละรอบ', 'c3'), h('p.muted', null, 'รอบเก่าเก็บไว้ดูย้อนหลังได้ และหลักฐานที่ยังไม่หมดอายุจะขึ้นให้ใช้ซ้ำในรอบใหม่เอง'),
         [...new Set(evs().flatMap(e => e.periods))].sort().map(q => h('div.row.between', null, h('span', null, `${shortPeriod(q)} · ${evs().filter(e => e.periods.includes(q)).length} หลักฐาน`),
           h('button.btn.small.danger', { onclick: async () => {
             if (await confirmBox(`ลบทั้ง${shortPeriod(q)}?`, 'หลักฐานและคะแนนของรอบนี้จะถูกลบ หลักฐานที่ใช้ในรอบอื่นด้วยจะยังอยู่ ควรบันทึก Word หรือ PDF ไว้ก่อน', 'ลบทั้งรอบ')) { await removeRound(q); render(); }
           } }, 'ลบทั้งรอบ')))),
-      h('section.card', null, h('h2', null, 'สำรองข้อมูล'),
+      h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
         h('p.muted', null, store.mode === 'device' && !(Drive.on && Drive.owner) ? 'หลักฐานเก็บอยู่ในเครื่องนี้เท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเครื่อง ข้อมูลจะไม่ตามไป ควรบันทึกไฟล์สำรองไว้ใน Google Drive ของคุณ' : 'บันทึกไฟล์สำรองเพื่อย้ายไปเครื่องหรือเว็บอื่นได้'),
         h('div.row.fill', null, h('button.btn', { onclick: e => busy(e.target, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรอง'),
           h('button.btn', { onclick: e => { const btn = e.target; chooseFiles({ accept: 'application/json,.json' }, ([f]) => busy(btn, 'กำลังกู้คืน', () => restore(f))); } }, 'กู้คืนจากไฟล์')),
@@ -804,13 +807,13 @@
       if (b) parts.push(`${n++ ? ',' : ''}${JSON.stringify(f.id)}:"${await toData(b)}"`);
     }
     parts.push('}}');
-    await download(`สำรอง_AcadEva_${new Date().toISOString().slice(0, 10)}.json`, new Blob(parts, { type: 'application/json' }));
+    await download(`สำรอง_BAFolio_${new Date().toISOString().slice(0, 10)}.json`, new Blob(parts, { type: 'application/json' }));
     localStorage.setItem(SAFE, Date.now()); render();
   }
   async function restore(file) {
     let j;
     try { j = JSON.parse(await file.text()); } catch { /* ตรวจด้านล่าง */ }
-    if (j?.app !== 'acadeva' || !j.docs) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ AcadEva');
+    if (j?.app !== 'acadeva' || !j.docs) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ BA Folio');
     if (!await confirmBox('กู้คืนข้อมูล?', 'ชื่อเจ้าของแฟ้มและรายการเดียวกันจะถูกแทนด้วยข้อมูลจากไฟล์สำรอง รายการอื่นในเครื่องยังอยู่', 'กู้คืน')) return;
     let missing = 0;
     for (const [id, d] of Object.entries(j.docs)) {
@@ -836,7 +839,7 @@
   function render() {
     const y = scrollY, p = profile();
     const gate = Drive.closed ? h('section.card', null, h('h2', null, 'แอปยังไม่เปิดใช้งาน'), h('p', null, 'ผู้ดูแลกำลังตั้งค่าการเข้าระบบด้วยบัญชี Google ของมหาวิทยาลัย'))
-      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, h('h2', null, 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(render)) : null;
+      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, banner(), title('user-round', 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(render)) : null;
     $('who').textContent = gate ? '' : p.name;
     $('tabs').hidden = !!gate;
     if (gate) { $('main').replaceChildren(gate); return; }

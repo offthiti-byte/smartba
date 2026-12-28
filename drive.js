@@ -110,7 +110,7 @@
       all.push({ id: n.id, name, appProperties: { acadeva: key } });
       return n.id;
     };
-    const root = await folder('root', 'AcadEva แฟ้มประเมิน');
+    const root = await folder('root', 'BA Folio แฟ้มประเมิน');
     const data = by('data');
     const remote = data ? await (await call(`${API}files/${data.id}?alt=media`, {}, true)).json() : {};
     const docs = merge(io.docs(), remote);
