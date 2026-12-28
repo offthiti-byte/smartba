@@ -670,7 +670,7 @@
       const box = h('div.google'), say = h('p.warn', { role: 'alert' });
       const fail = e => { console.error(e); say.textContent = e.message; };
       setTimeout(() => Drive.signInButton(box, render, fail).catch(fail));
-      return h('section.card', null, h('h2', null, 'เข้าใช้ด้วยบัญชี Google ของคุณ'),
+      return h('section.card', null, h('img.faculty', { src: 'logo.png', alt: 'คณะบริหารธุรกิจ มหาวิทยาลัยเทคโนโลยีราชมงคลรัตนโกสินทร์' }), h('h2', null, 'เข้าใช้ด้วยบัญชี Google ของคุณ'),
         h('p', null, `สำหรับอาจารย์ที่อยู่ในทะเบียน ใช้อีเมล @${ALLOWED_DOMAIN} ของคุณเอง`), box, say,
         h('p.muted', null, 'แอปไม่เห็นรหัสผ่านของคุณ อาจารย์ท่านอื่นและผู้ดูแลแอปเปิดดูหลักฐานของคุณไม่ได้'));
     }

@@ -309,7 +309,7 @@
 
   function frontPage(book) {
     const [c, x] = newPage(), left = 70 * PT, max = W - 2 * left;
-    x.fillStyle = '#5a1746'; x.fillRect(0, 0, W, 16 * PT);
+    x.fillStyle = '#2b2a7a'; x.fillRect(0, 0, W, 16 * PT);
     let y = text(x, ORG, left, 120 * PT, max, 22, { bold: true, align: 'center' }) + 60 * PT;
     for (const s of COVER) y = text(x, s, left, y, max, 30, { bold: true, align: 'center' });
     y = text(x, periodLine(book.period), left, y + 12 * PT, max, 17, { align: 'center' }) + 80 * PT;

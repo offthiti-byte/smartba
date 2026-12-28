@@ -1,14 +1,14 @@
 :root {
-  --bg: #fff; --card: #fff; --ink: #241320; --muted: #6a5966; --line: #e2d6df;
-  --brand: #5a1746; --brand-ink: #fff; --soft: #f6ebf2; --warn: #8a4300; --warn-bg: #ffefe0; --danger: #a3271f; --hero: #43102f; --hero-ink: #fff; --hero-dim: #dcbfd0; --track: #64294e; --fill: #ffb68a;
+  --bg: #fff; --card: #fff; --ink: #161a33; --muted: #565d78; --line: #d5dbec;
+  --brand: #2b2a7a; --brand-ink: #fff; --soft: #eaf5fc; --warn: #8a4300; --warn-bg: #ffefe0; --danger: #a3271f; --hero: #22215f; --hero-ink: #fff; --hero-dim: #bcd8f2; --track: #3d3c8c; --fill: #35c0ee;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #170c14; --card: #23141f; --ink: #f6ecf2; --muted: #c0a9b8; --line: #453040;
-  --brand: #f0a9cf; --brand-ink: #34082a; --soft: #3a2032; --warn: #ffc08f; --warn-bg: #3d2413; --danger: #f7a097; --hero: #3a0e2a; --hero-ink: #fff; --hero-dim: #dcbfd0; --track: #5d2648; --fill: #ffb68a;
+  --bg: #0d0f1e; --card: #171a30; --ink: #eef0fb; --muted: #a9b0cc; --line: #333854;
+  --brand: #8fd3f5; --brand-ink: #0b1b3a; --soft: #1f2c4a; --warn: #ffc08f; --warn-bg: #3d2413; --danger: #f7a097; --hero: #1b1a4a; --hero-ink: #fff; --hero-dim: #bcd8f2; --track: #34337a; --fill: #35c0ee;
 } }
 :root[data-theme="dark"] {
-  --bg: #170c14; --card: #23141f; --ink: #f6ecf2; --muted: #c0a9b8; --line: #453040;
-  --brand: #f0a9cf; --brand-ink: #34082a; --soft: #3a2032; --warn: #ffc08f; --warn-bg: #3d2413; --danger: #f7a097; --hero: #3a0e2a; --hero-ink: #fff; --hero-dim: #dcbfd0; --track: #5d2648; --fill: #ffb68a;
+  --bg: #0d0f1e; --card: #171a30; --ink: #eef0fb; --muted: #a9b0cc; --line: #333854;
+  --brand: #8fd3f5; --brand-ink: #0b1b3a; --soft: #1f2c4a; --warn: #ffc08f; --warn-bg: #3d2413; --danger: #f7a097; --hero: #1b1a4a; --hero-ink: #fff; --hero-dim: #bcd8f2; --track: #34337a; --fill: #35c0ee;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -168,3 +168,7 @@ summary::before { content: "+"; width: 1.2em; font-size: 1.25rem; }
 .opt:disabled { cursor: default; color: inherit; }
 .google { min-height: 44px; }
 input:read-only { background: var(--soft); }
+
+.top .mark { width: 44px; height: 44px; object-fit: contain; background: #fff; border-radius: 10px; padding: 3px; }
+.top .id { margin-right: auto; }
+.faculty { display: block; width: 180px; max-width: 60%; margin: 8px auto 16px; background: #fff; border-radius: 16px; padding: 10px; }
