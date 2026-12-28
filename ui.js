@@ -984,7 +984,7 @@
   function render() {
     const y = scrollY, p = profile();
     const gate = Drive.closed ? h('section.card', null, h('h2', null, 'แอปยังไม่เปิดใช้งาน'), h('p', null, 'ผู้ดูแลกำลังตั้งค่าการเข้าระบบด้วยบัญชี Google ของมหาวิทยาลัย'))
-      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, banner(), title('user-round', 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(render)) : null;
+      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, banner(), title('user-round', 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(() => { render(); scrollTo(0, 0); })) : null;
     $('who').textContent = gate ? '' : p.name;
     $('tabs').hidden = !!gate;
     if (gate) { $('main').replaceChildren(gate); return; }

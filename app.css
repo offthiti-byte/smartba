@@ -239,3 +239,4 @@ a.btn { display: flex; justify-content: center; align-items: center; text-decora
 .welcome summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; }
 .note summary { cursor: pointer; min-height: 44px; align-content: center; }
 .welcome .copy { margin-top: 8px; }
+.welcome summary::before, .note summary::before { content: none !important; }
