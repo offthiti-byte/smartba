@@ -17,7 +17,7 @@
 ดูภาพหรือเอกสารที่แนบ แล้วเสนอตัวชี้วัดที่ตรงที่สุดไม่เกิน 3 ข้อ เรียงจากตรงมากไปน้อย
 
 ตัวชี้วัดทั้งหมด (เลขข้อ | ชื่อ | หลักฐานที่ใช้):
-${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
+${window.AI.set().kpis.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
 
 แนวทาง:
 - แยกบทบาทให้ชัด: ผู้รับผิดชอบโครงการ กรรมการ วิทยากร หรือผู้เข้าร่วม
@@ -112,7 +112,7 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
 
   function byKeyword(ev) {
     const t = `${ev.title} ${ev.note || ''} ${ev.files.map(f => f.name).join(' ')}`;
-    const codes = [...new Set(KEYWORDS.filter(([re]) => re.test(t)).flatMap(([, c]) => c))].slice(0, 3);
+    const codes = [...new Set(AI.set().keywords.filter(([re]) => re.test(t)).flatMap(([, c]) => c))].slice(0, 3);
     return { by: 'keyword', list: codes.map(code => ({ code, reason: 'ตรงกับคำในชื่อหรือบันทึก' })) };
   }
 
@@ -123,6 +123,7 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
     // เรียกใช้จริงหนึ่งครั้ง จะได้รู้ปัญหาตั้งแต่ตอนบันทึกคีย์
     test: key => generate({ contents: [{ role: 'user', parts: [{ text: 'ตอบคำว่า ok' }] }] }, key),
     byKeyword,
+    set: () => SETS.lecturer,          // ชุดตัวชี้วัดตามสถานภาพของรอบ กำหนดโดย ui.js
     // จำนวนหน้าที่ส่งให้ AI อ่านได้ต่อครั้ง
     async batch() { return this.kind === 'gemini' ? 10 : (await sample.limits().catch(() => null))?.images?.maxCount || 0; },
     // หาชื่อในภาพเอกสาร -> {pages:[ลำดับภาพ เริ่ม 0], role}
@@ -155,7 +156,7 @@ ${history.slice(-6).map(m => `${m.me ? 'อาจารย์' : 'พี่เ�
       if (this.kind === 'none') return byKeyword(ev);
       const by = this.kind;
       const r = await ask(prompt(ev), images);
-      const known = new Set(KPIS.map(k => k.code)), seen = new Set();
+      const known = new Set(AI.set().kpis.map(k => k.code)), seen = new Set();
       const list = (Array.isArray(r?.suggestions) ? r.suggestions : [])
         .map(s => ({ code: String(s?.code || '').trim(), reason: String(s?.reason || '').slice(0, 160) }))
         .filter(s => known.has(s.code) && !seen.has(s.code) && seen.add(s.code)).slice(0, 3);

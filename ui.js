@@ -1,8 +1,10 @@
 // หน้าจอทั้งหมดของแอป
 (function () {
   const $ = id => document.getElementById(id);
-  const kpi = code => KPIS.find(k => k.code === code);
-  const order = code => KPIS.findIndex(k => k.code === code);
+  // ทุกข้อของทั้งสองสถานภาพ เรียงให้ใช้ลำดับเดียวกันได้ทั้งคู่
+  const ALL = [...KPIS.filter(k => k.part === 1), ...HEAD_KPIS, ...KPIS.filter(k => k.part > 1)];
+  const kpi = code => ALL.find(k => k.code === code);
+  const order = code => ALL.findIndex(k => k.code === code);
   const inClaude = !!window.claude?.use;
   const aiOn = window.AI_ENABLED === true;
 
@@ -59,11 +61,27 @@
   const ROLES = { lecturer: 'อาจารย์ในสาขา', head: 'หัวหน้าสาขา' };
   const roleOf = (p = period) => docs['sel-' + p]?.role || 'lecturer';
   const isHead = () => roleOf() === 'head';
-  const sel = () => ({ '1.1.1': {}, '4.1': {}, ...(docs['sel-' + period]?.codes || {}) });
+  const setOf = (p = period) => SETS[roleOf(p)];
+  const FIELD = { lecturer: 'codes', head: 'head' };      // คะแนนของสองสถานภาพเก็บแยกกัน สลับไปมาแล้วไม่หาย
+  const mustOf = role => Object.fromEntries(SETS[role].must.map(c => [c, {}]));
+  const selOf = (p, role = roleOf(p)) => ({ ...mustOf(role), ...docs['sel-' + p]?.[FIELD[role]] });
+  const sel = () => selOf(period);
+  const inSet = (c, p = period) => setOf(p).kpis.some(k => k.code === c);
+  const mine = ev => ev.kpis.filter(c => inSet(c));       // ข้อของสถานภาพรอบนี้
+  // เลขข้อตามแบบฟอร์ม: ข้อ 2.2 ของหัวหน้าสาขาเรียง 2.2.1-2.2.4 และบอกเลขเดิมของตำแหน่งวิชาการ (วช.)
+  const isPick = c => c[0] === '2';
+  function short(code, s = sel(), role = roleOf()) {
+    if (role !== 'head' || !isPick(code)) return code.replace(/^H/, '');
+    const i = Object.keys(s).filter(isPick).sort((a, b) => order(a) - order(b)).indexOf(code);
+    return i < 0 ? '2.2' : `2.2.${i + 1}`;
+  }
+  const label = (code, s = sel(), role = roleOf()) => role === 'head' && isPick(code) ? `${short(code, s, role)} (วช. ${code})` : code.replace(/^H/, '');
+  const full = (code, s, role) => `${label(code, s, role)} ${kpi(code).name}`;
+  const points = n => Math.round(n * 100) / 100;
   const inPart = (n, s = sel()) => Object.keys(s).filter(c => kpi(c)?.part === n).sort((a, b) => order(a) - order(b));
   // ข้อมูลผู้ประเมินและความเห็นของรอบนี้ ถ้ายังไม่กรอกใช้ชื่อผู้ประเมินจากรอบล่าสุดก่อนหน้า
   function formOf(p = period) {
-    const last = Object.keys(docs).filter(k => k.startsWith('sel-') && step(k.slice(4)) < step(p) && docs[k].form?.evName).sort((a, b) => step(a.slice(4)) - step(b.slice(4))).pop();
+    const last = Object.keys(docs).filter(k => k.startsWith('sel-') && step(k.slice(4)) < step(p) && docs[k].form?.evName && roleOf(k.slice(4)) === roleOf(p)).sort((a, b) => step(a.slice(4)) - step(b.slice(4))).pop();
     const { evName, evPos, evAff } = docs[last]?.form || {};
     return { evName, evPos, evAff, ...docs['sel-' + p]?.form };
   }
@@ -81,22 +99,23 @@
       if (!old) return [`เพิ่ม${name}`];
       if (d.trashed && !old.trashed) return [`ลบ${name} (ย้ายไปถังขยะ)`];
       if (!d.trashed && old.trashed) return [`กู้คืน${name}`];
-      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้'], ['amount', 'จำนวนเงิน'], ['team', 'ผู้ร่วมผลงาน'], ['ref', 'เลขอ้างอิง'], ['impact', 'ผลที่เกิดขึ้น']]
+      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${mine(d).map(c => label(c)).join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้'], ['amount', 'จำนวนเงิน'], ['team', 'ผู้ร่วมผลงาน'], ['ref', 'เลขอ้างอิง'], ['impact', 'ผลที่เกิดขึ้น']]
         .filter(([k]) => !same(old[k], d[k])).map(([, label]) => label);
       const files = x => x.files.map(f => [f.id, f.range || '']);
       if (!same(files(old), files(d))) what.push('ไฟล์แนบหรือหน้าที่พิมพ์');
       return what.length ? [`แก้${name}: ${what.join(', ')}`] : [];
     }
     if (!id.startsWith('sel-')) return [];
-    const out = [], round = shortPeriod(id.slice(4)), base = { '1.1.1': {}, '4.1': {} };
-    const a = { ...base, ...old?.codes }, b = { ...base, ...d.codes };
+    const out = [], round = shortPeriod(id.slice(4)), role = d.role || 'lecturer', base = mustOf(role);
+    const a = { ...base, ...old?.[FIELD[role]] }, b = { ...base, ...d[FIELD[role]] };
     if (d.role && d.role !== old?.role) out.push(`${round}: เลือกสถานภาพ ${ROLES[d.role]}`);
     for (const c of Object.keys({ ...a, ...b })) {
-      if (!a[c]) out.push(`${round}: เลือกตัวชี้วัด ${c}`);
-      else if (!b[c]) out.push(`${round}: เอาตัวชี้วัด ${c} ออก`);
+      const no = label(c, b[c] ? b : a, role);
+      if (!a[c]) out.push(`${round}: เลือกตัวชี้วัด ${no}`);
+      else if (!b[c]) out.push(`${round}: เอาตัวชี้วัด ${no} ออก`);
       const was = a[c]?.level, now = b[c]?.level;
-      if (b[c] && !same(was, now)) out.push(`${round}: ให้คะแนนข้อ ${c} ${now ? `ระดับ ${now}` : 'ว่าง'}${was ? ` (เดิมระดับ ${was})` : ''}`);
-      else if (a[c] && b[c] && !same(a[c], b[c])) out.push(`${round}: แก้รายละเอียดข้อ ${c}`);
+      if (b[c] && !same(was, now)) out.push(`${round}: ให้คะแนนข้อ ${no} ${now ? `ระดับ ${now}` : 'ว่าง'}${was ? ` (เดิมระดับ ${was})` : ''}`);
+      else if (a[c] && b[c] && !same(a[c], b[c])) out.push(`${round}: แก้รายละเอียดข้อ ${no}`);
     }
     if (!same(old?.form, d.form)) out.push(`${round}: แก้ข้อมูลผู้ประเมินหรือความเห็น`);
     return out;
@@ -160,7 +179,7 @@
     syncing = true; dirty = false;
     try {
       const merged = await Drive.sync({ docs: () => docs, store, folderName: e => shortPeriod(e.periods[0]).replace('/', '-'),
-        fileName: (e, i) => `${e.kpis[0] || 'รอเลือก'} ${e.title}${e.files.length > 1 ? ` (${i + 1})` : ''}.${e.files[i].type === 'pdf' ? 'pdf' : 'jpg'}` }, say);
+        fileName: (e, i) => `${mine(e)[0] ? label(mine(e)[0]) : 'รอเลือก'} ${e.title}${e.files.length > 1 ? ` (${i + 1})` : ''}.${e.files[i].type === 'pdf' ? 'pdf' : 'jpg'}` }, say);
       // ระหว่างซิงก์ผู้ใช้อาจแก้ต่อ จึงรวมกับข้อมูลล่าสุดอีกครั้งก่อนเขียนลงเครื่อง
       const next = Drive.merge(docs, merged);
       for (const [id, d] of Object.entries(next)) if (docs[id] !== d) await store.putDoc(id, d);
@@ -174,27 +193,30 @@
   const driveButton = cls => h('button.' + cls, { onclick: e => busy(e.target, 'กำลังเก็บลง Drive', async say => { await sync(say); toast('เก็บลง Google Drive ของคุณแล้ว'); }) },
     !Drive.owner ? 'เก็บลง Google Drive ของคุณ' : Drive.ready ? 'ซิงก์ Drive ตอนนี้' : 'เชื่อม Google Drive ต่อ');
 
-  const saveSel = codes => save('sel-' + period, { ...docs['sel-' + period], codes });
-  const saveForm = form => save('sel-' + period, { codes: sel(), ...docs['sel-' + period], form });
+  const saveSel = codes => save('sel-' + period, { codes: {}, ...docs['sel-' + period], [FIELD[roleOf()]]: codes });
+  const saveForm = form => save('sel-' + period, { codes: {}, ...docs['sel-' + period], form });
   const saveEv = ({ id, ...d }) => save(id, d);
 
   // เลือกข้อนี้เพิ่มได้ไหมตามกติกาแต่ละส่วน -> null หรือเหตุผล
   function blocked(code, s = sel()) {
     if (s[code]) return null;
     const n = kpi(code).part, have = inPart(n, s);
-    if (n === 1) {
+    if (n === 1 && !isHead()) {
       const side = code.slice(0, 3), same = have.find(c => c.startsWith(side + '.'));
       return same ? `ด้าน ${side} เลือกข้อ ${same} ไว้แล้ว` : null;
     }
-    return have.length >= PARTS[n].count ? `ส่วนที่ ${n} เลือกครบ ${PARTS[n].count} ข้อแล้ว` : null;
+    const max = setOf().parts[n].count;
+    return have.length >= max ? `ส่วนที่ ${n} เลือกครบ ${max} ข้อแล้ว` : null;
   }
   async function assign(ev, kpis) {
     const s = sel(), added = [], stuck = [];
-    for (const c of kpis) if (!s[c]) { const why = blocked(c, s); if (why) stuck.push(`${c} (${why})`); else { s[c] = {}; added.push(c); } }
-    if (!await saveEv({ ...ev, kpis })) return false;
+    for (const c of kpis) if (!s[c]) { const why = blocked(c, s); if (why) stuck.push(`${label(c, s)} (${why})`); else { s[c] = {}; added.push(c); } }
+    // ข้อของอีกสถานภาพที่เลือกไว้ในรอบอื่นคงอยู่ตามเดิม
+    const other = (docs[ev.id]?.kpis || ev.kpis).filter(c => !inSet(c));
+    if (!await saveEv({ ...ev, kpis: [...kpis, ...other] })) return false;
     if (added.length) await saveSel(s);
     toast(stuck.length ? `บันทึกแล้ว แต่ข้อ ${stuck.join(', ')} จะยังไม่ถูกพิมพ์จนกว่าจะสลับในหน้าตัวชี้วัด`
-      : kpis.length ? `บันทึกเข้าข้อ ${kpis.join(', ')} แล้ว` : 'บันทึกแล้ว');
+      : kpis.length ? `บันทึกเข้าข้อ ${kpis.map(c => label(c, s)).join(', ')} แล้ว` : 'บันทึกแล้ว');
     return true;
   }
   // ลบ = ย้ายไปถังขยะก่อน กู้คืนได้ภายใน KEEP_DAYS วัน
@@ -410,7 +432,7 @@
     return h('div.pick', null, h('p.muted', null, `${BY[s.by]} แตะข้อที่ใช่`), s.list.map(x => {
       const why = blocked(x.code);
       return h('button.opt', { 'aria-pressed': String(chosen.has(x.code)), onclick: () => onpick(x.code) },
-        h('b', null, `${x.code} ${kpi(x.code).name}`), x.reason && h('small', null, x.reason), why && h('small', null, `หมายเหตุ: ${why}`));
+        h('b', null, full(x.code)), x.reason && h('small', null, x.reason), why && h('small', null, `หมายเหตุ: ${why}`));
     }));
   }
   // เบราว์เซอร์ที่ซ้อนในแอปอื่น (LINE, Facebook ฯลฯ) มักลงชื่อเข้า Google ไม่ได้
@@ -503,15 +525,15 @@
   const evMeta = ev => [ev.date && thaiDate(ev.date), ev.files.length > 1 ? `${ev.files.length} ไฟล์` : ev.files[0]?.type === 'pdf' && `PDF ${ev.files[0].pages} หน้า`].filter(Boolean).join(' · ');
   const evCard = (ev, extra) => h('article.card', { 'data-ev': ev.id },
     h('div.ev', null, thumb(ev), h('div', null, h('h3', null, ev.title), h('p.muted', null, evMeta(ev)),
-      ev.kpis.length > 1 && h('p.warn', null, `อยู่ใน ${ev.kpis.length} ข้อ: ${ev.kpis.join(', ')}`))), extra,
+      mine(ev).length > 1 && h('p.warn', null, `อยู่ใน ${mine(ev).length} ข้อ: ${mine(ev).map(c => label(c)).join(', ')}`))), extra,
     h('div.row.fill', null, h('button.btn.small', { onclick: () => editEv(ev) }, 'ดู / แก้ไข'), h('button.btn.small.danger', { onclick: () => askDelete(ev) }, 'ลบ')));
 
   function viewEv() {
-    const all = current(), waiting = all.filter(e => !e.kpis.length), s = sel();
+    const all = current(), waiting = all.filter(e => !mine(e).length), s = sel();
     const old = evs().filter(e => !e.periods.includes(period) && e.kpis.some(c => {
       const last = Math.max(...e.periods.map(step)), first = Math.min(...e.periods.map(step));
       return step(period) > last && step(period) - first < kpi(c).rounds; }));
-    const codes = [...new Set(all.flatMap(e => e.kpis))].sort((a, b) => order(a) - order(b));
+    const codes = [...new Set(all.flatMap(mine))].sort((a, b) => order(a) - order(b));
     return [
       h('section.add', { 'aria-label': 'เพิ่มหลักฐาน' },
         h('div.row.fill', null, h('button.btn.main', { onclick: () => chooseFiles({ camera: true }, addFiles) }, icon('camera'), 'ถ่ายรูป'),
@@ -521,8 +543,7 @@
           aiOn && !inClaude && h('button.link', { onclick: aiSettings }, AI.kind === 'gemini' ? 'ตั้งค่า Gemini' : 'เชื่อม Gemini ของคุณ')),
         Drive.on && (Drive.ready ? h('p.muted', null, `เก็บใน Google Drive ของ ${Drive.owner}`) : h('div.row.between', null,
           h('span.muted', null, Drive.owner ? 'ยังไม่ได้ซิงก์กับ Drive ในครั้งนี้' : 'ตอนนี้เก็บในเครื่องนี้เท่านั้น'), driveButton('link')))),
-      isHead() && headNote(),
-      !isHead() && waiting.length > 0 && h('section.group', null,
+      waiting.length > 0 && h('section.group', null,
         h('div.row.between', null, h('h2', null, `รอเลือกตัวชี้วัด ${waiting.length} รายการ`),
           AI.kind !== 'none' && h('button.link', { disabled: running, onclick: () => suggestMany(waiting) }, running ? 'AI กำลังอ่าน' : 'ให้ AI ช่วยเลือก')),
         waiting.map(e => evCard(e, h('div.pick', null, foundText(suggestions[e.id]), choices(suggestions[e.id] || (!aiOn && AI.byKeyword(e)), new Set(), async c => { await assign(e, [c]); render(); }),
@@ -534,14 +555,13 @@
           g.hidden = !g.querySelector('article:not([hidden])');
         }
       } }),
-      isHead() && all.length > 0 && h('section.group.ev-group', null, h('h2', null, 'หลักฐานรอบนี้'), all.map(e => evCard(e))),
-      !isHead() && codes.map(c => h('section.group.ev-group', null, h('h2', null, `${c} ${kpi(c).name}`),
+      codes.map(c => h('section.group.ev-group', null, h('h2', null, full(c)),
         !s[c] && h('p.warn', null, 'ข้อนี้ยังไม่ได้เลือกใช้ในรอบนี้ หลักฐานจะไม่ถูกพิมพ์'), evOf(c).map(e => evCard(e)))),
       !all.length && h('div.card', null, title('camera', 'เริ่มจากถ่ายรูปหลักฐานสักชิ้น', 'c2'),
         h('p.muted', null, 'เช่น คำสั่งแต่งตั้ง เกียรติบัตร หรือรูปกิจกรรม เลือกหลายรูปพร้อมกันได้ แล้วเลือกตัวชี้วัดทีหลัง')),
       old.length > 0 && h('section.group', null, h('h2', null, 'จากรอบก่อนที่ยังใช้ได้'),
-        old.map(e => h('article.card', null, h('div.ev', null, thumb(e), h('div', null, h('h3', null, e.title), h('p.muted', null, `ข้อ ${e.kpis.join(', ')} · ${e.periods.map(shortPeriod).join(', ')}`))),
-          h('button.btn.small', { onclick: async () => { await assign({ ...e, periods: [...e.periods, period] }, e.kpis); render(); } }, 'ใช้ในรอบนี้ด้วย')))),
+        old.map(e => h('article.card', null, h('div.ev', null, thumb(e), h('div', null, h('h3', null, e.title), h('p.muted', null, `ข้อ ${e.kpis.map(c => label(c, {}, inSet(c, e.periods.at(-1)) ? roleOf(e.periods.at(-1)) : 'lecturer')).join(', ')} · ${e.periods.map(shortPeriod).join(', ')}`))),
+          h('button.btn.small', { onclick: async () => { await assign({ ...e, periods: [...e.periods, period] }, mine(e)); render(); } }, 'ใช้ในรอบนี้ด้วย')))),
       inTrash().length > 0 && h('details.card', null, h('summary', null, `ถังขยะ ${inTrash().length} รายการ`), h('div.group', null, inTrash().map(e => h('article', null, h('div.ev', null, thumb(e), h('div', null, h('h3', null, e.title),
         h('p.muted', null, `ลบถาวรในอีก ${Math.max(1, KEEP_DAYS - Math.floor((Date.now() - e.trashed) / 864e5))} วัน`))),
         h('div.row.fill', null, h('button.btn.small', { onclick: async () => { if (await untrash(e)) { render(); toast('กู้คืนแล้ว'); } } }, 'กู้คืน'),
@@ -554,11 +574,11 @@
     function draw() {
       const t = q.value.trim().toLowerCase();
       box.replaceChildren(...[1, 2, 3, 4].map(n => {
-        const list = KPIS.filter(k => k.part === n && (!t || `${k.code} ${k.name} ${k.need}`.toLowerCase().includes(t)));
-        return list.length ? h('section.pick', null, h('h3', null, `ส่วนที่ ${n} ${PARTS[n].short}`), list.map(k => {
+        const list = setOf().kpis.filter(k => k.part === n && (!t || `${label(k.code)} ${k.name} ${k.need}`.toLowerCase().includes(t)));
+        return list.length ? h('section.pick', null, h('h3', null, `ส่วนที่ ${n} ${setOf().parts[n].short}`), list.map(k => {
           const why = blocked(k.code);
           return h('button.opt', { 'aria-pressed': String(chosen.has(k.code)), onclick: e => { chosen.has(k.code) ? chosen.delete(k.code) : chosen.add(k.code); e.currentTarget.setAttribute('aria-pressed', String(chosen.has(k.code))); } },
-            h('b', null, `${k.code} ${k.name}`), h('small', null, `หลักฐาน: ${k.need}`), why && h('small', null, `หมายเหตุ: ${why}`));
+            h('b', null, full(k.code)), h('small', null, `หลักฐาน: ${k.need}`), why && h('small', null, `หมายเหตุ: ${why}`));
         })) : '';
       }));
       if (!box.textContent) box.append(h('p.muted', null, 'ไม่พบตัวชี้วัดที่ค้นหา'));
@@ -569,7 +589,7 @@
 
   /* ---------- แก้ไขหลักฐาน ---------- */
   function editEv(src) {
-    const isNew = !docs[src.id], ev = structuredClone(src), added = [], removed = [];
+    const isNew = !docs[src.id], ev = { ...structuredClone(src), kpis: mine(src) }, added = [], removed = [];
     let sug = suggestions[ev.id], saved = false;
     const title = h('input', { value: ev.title === 'ยังไม่ได้ตั้งชื่อ' ? '' : ev.title, placeholder: 'เช่น วิทยากรอบรมการเขียนบทความวิจัย', maxLength: 200 });
     const date = h('input', { type: 'date', value: ev.date });
@@ -602,7 +622,7 @@
       const set = new Set(ev.kpis);
       const toggle = c => { set.has(c) ? set.delete(c) : set.add(c); ev.kpis = [...set].sort((a, b) => order(a) - order(b)); drawPicks(); };
       picks.replaceChildren(...[
-        ...ev.kpis.map(c => h('button.opt', { 'aria-pressed': 'true', 'aria-label': `เอาข้อ ${c} ออก`, onclick: () => toggle(c) }, h('b', null, `${c} ${kpi(c).name}`), h('small', null, 'เลือกแล้ว แตะเพื่อเอาออก'))),
+        ...ev.kpis.map(c => h('button.opt', { 'aria-pressed': 'true', 'aria-label': `เอาข้อ ${label(c)} ออก`, onclick: () => toggle(c) }, h('b', null, full(c)), h('small', null, 'เลือกแล้ว แตะเพื่อเอาออก'))),
         ev.kpis.length > 1 && h('p.warn', null, 'เกณฑ์ให้แต่ละส่วนไม่ซ้ำกัน โปรดตรวจว่างานชิ้นนี้นับได้มากกว่า 1 ข้อ'),
         ...foundText(sug), choices(sug?.list?.length && sug.list.every(x => set.has(x.code)) ? null : sug && { ...sug, list: sug.list?.filter(x => !set.has(x.code)) }, set, toggle),
         h('div.row.fill', null,
@@ -622,7 +642,7 @@
     const guard = guardOf(() => JSON.stringify([title.value, date.value, note.value, link.value, extra(), ev.kpis, ev.files.map(f => [f.id, f.range || ''])]));
     const close = sheet('dlg', isNew ? 'เพิ่มหลักฐาน' : 'แก้ไขหลักฐาน', [
       files, h('label.f', null, 'ชื่อกิจกรรมหรือผลงาน', title), h('label.f', null, 'วันที่', date),
-      isHead() ? headNote() : h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
+      h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
       h('label.f', null, 'บันทึกเพิ่มเติม', note, h('small', null, 'เช่น บทบาทของคุณ จะพิมพ์ใต้ชื่อหลักฐาน')), h('label.f', null, 'ลิงก์ (ถ้ามี)', link, h('small', null, 'ข้อมูลที่อยู่บนเว็บ เช่น ตารางสอน ให้จับภาพหน้าจอมาแนบหรือวางด้วย Ctrl+V / ⌘V คู่กับลิงก์ เพราะหน้าเว็บอาจเปลี่ยนภายหลัง')),
       h('details.group', { open: extra().some(Boolean) }, h('summary', null, 'ข้อมูลสำหรับ EdPEx (ไม่บังคับ)'),
         h('label.f', null, 'ผลที่เกิดขึ้น', impact),
@@ -659,24 +679,24 @@
   function audit() {
     const s = sel(), out = [];
     for (const n of [1, 2, 3, 4]) {
-      const have = inPart(n, s), P = PARTS[n];
-      if (n === 1) for (const [side, name] of [['1.2', 'การวิจัย'], ['1.3', 'บริการวิชาการ'], ['1.4', 'ทำนุบำรุงศิลปวัฒนธรรม']]) {
+      const have = inPart(n, s), P = setOf().parts[n];
+      if (n === 1 && !isHead()) for (const [side, name] of [['1.2', 'การวิจัย'], ['1.3', 'บริการวิชาการ'], ['1.4', 'ทำนุบำรุงศิลปวัฒนธรรม']]) {
         if (!have.some(c => c.startsWith(side + '.'))) out.push({ part: n, kind: 'pick', title: `ด้าน ${side} ${name}`, text: 'ยังไม่ได้เลือกตัวชี้วัด', go: () => addKpi(n, side) });
       } else if (have.length < P.count) out.push({ part: n, kind: 'pick', title: `ขาดอีก ${P.count - have.length} ตัวชี้วัด`, text: P.rule, go: () => addKpi(n) });
       for (const c of have) {
         const miss = [!evOf(c).length && s[c].have !== 'yes' && 'หลักฐาน', !s[c].level && 'คะแนน'].filter(Boolean);
-        if (miss.length) out.push({ part: n, kind: miss[0] === 'หลักฐาน' ? 'ev' : 'level', title: `${c} ${kpi(c).name}`, text: `ยังไม่มี${miss.join('และ')}`, go: () => editKpi(c) });
+        if (miss.length) out.push({ part: n, kind: miss[0] === 'หลักฐาน' ? 'ev' : 'level', title: full(c), text: `ยังไม่มี${miss.join('และ')}`, go: () => editKpi(c) });
       }
     }
     return out;
   }
   function checkup() {
-    const gaps = audit(), later = current().filter(e => !e.kpis.length);
+    const gaps = audit(), later = current().filter(e => !mine(e).length);
     const close = sheet('dlg', 'ตรวจความครบ', [
       h('p', null, h('b', null, gaps.length || later.length ? `ยังขาด ${gaps.length + later.length} จุด` : 'ครบทุกข้อแล้ว พร้อมพิมพ์แฟ้ม'), gaps.length > 0 && ' แตะรายการเพื่อไปเติม'),
       [1, 2, 3, 4].map(n => {
         const list = gaps.filter(g => g.part === n);
-        return h('section.group', null, h('h3.part-h', null, icon(list.length ? 'triangle-alert' : 'circle-check'), `ส่วนที่ ${n} ${PARTS[n].short}`),
+        return h('section.group', null, h('h3.part-h', null, icon(list.length ? 'triangle-alert' : 'circle-check'), `ส่วนที่ ${n} ${setOf().parts[n].short}`),
           list.length ? h('div.pick', null, list.map(g => h('button.opt', { onclick: () => { close(); g.go(); } }, h('b', null, g.title), h('small', null, g.text)))) : h('p.muted', null, 'ครบแล้ว'));
       }),
       later.length > 0 && h('section.group', null, h('h3.part-h', null, icon('triangle-alert'), `หลักฐานที่ยังไม่เลือกตัวชี้วัด ${later.length} รายการ`),
@@ -689,34 +709,36 @@
   // ข้อที่ยังเพิ่มระดับได้ และข้อที่ยังไม่ได้เลือกในส่วนที่ยังไม่ครบ
   function chances() {
     const s = sel(), out = [];
-    const next = (c, lv) => Object.keys(kpi(c).levels).map(Number).sort((a, b) => a - b).find(n => n > lv);
+    const steps = c => kpi(c).score ? [5] : Object.keys(kpi(c).levels).map(Number).sort((a, b) => a - b);
+    const next = (c, lv) => steps(c).find(n => n > lv);
     for (const p of [1, 2, 3, 4]) {
       const have = inPart(p, s);
       for (const c of have) {
-        const lv = s[c].level || 0, to = lv ? next(c, lv) : Math.max(...Object.keys(kpi(c).levels).map(Number)), got = evOf(c).length > 0 || s[c].have === 'yes';
+        const lv = s[c].level || 0, to = lv ? next(c, lv) : steps(c).at(-1), got = evOf(c).length > 0 || s[c].have === 'yes';
         if (to) out.push({ code: c, lv, to, got });
       }
-      if (have.length < PARTS[p].count) for (const k of KPIS.filter(k => k.part === p && !s[k.code] && !blocked(k.code, s)).slice(0, 3))
-        out.push({ code: k.code, lv: 0, to: Math.max(...Object.keys(k.levels).map(Number)), got: false, fresh: true });
+      if (have.length < setOf().parts[p].count) for (const k of setOf().kpis.filter(k => k.part === p && !s[k.code] && !blocked(k.code, s)).slice(0, 3))
+        out.push({ code: k.code, lv: 0, to: steps(k.code).at(-1), got: false, fresh: true });
     }
     return out;
   }
   let talk = [], draft = '', thinking = false;
   const daysLeft = () => Math.max(0, Math.ceil((periodEnd(period) - new Date().setHours(0, 0, 0, 0)) / 864e5));
+  const goal = c => kpi(c.code).score || kpi(c.code).levels[c.to];
   const state = c => c.fresh ? 'ยังไม่ได้เลือกข้อนี้' : c.lv ? `ตอนนี้ระดับ ${c.lv}` : c.got ? 'มีหลักฐานแล้ว ยังไม่ให้คะแนน' : 'ยังไม่มีหลักฐานและคะแนน';
   const tips = () => [...chances()].sort((a, b) => !!a.fresh - !!b.fresh || b.got - a.got || b.lv - a.lv);
   // คำตอบตามเกณฑ์ ใช้เมื่อยังไม่ได้เชื่อม AI หรือ AI ตอบไม่ได้
-  const byRule = () => tips().slice(0, 5).map((c, i) => `${i + 1}) ข้อ ${c.code} ${kpi(c.code).name}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]}\nหลักฐาน: ${kpi(c.code).need}`).join('\n\n') || 'ทุกข้อที่เลือกอยู่ระดับสูงสุดแล้ว';
+  const byRule = () => tips().slice(0, 5).map((c, i) => `${i + 1}) ข้อ ${full(c.code)}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${goal(c)}\nหลักฐาน: ${kpi(c.code).need}`).join('\n\n') || 'ทุกข้อที่เลือกอยู่ระดับสูงสุดแล้ว';
   const QUESTIONS = ['ควรทำอะไรก่อนให้คะแนนเพิ่ม', 'ข้อไหนเพิ่มคะแนนได้ง่ายที่สุด', 'ต้องเก็บหลักฐานอะไรเพิ่ม'];
   function ruleAnswer(q) {
     if (q === QUESTIONS[1]) {
       const easy = tips().filter(c => c.got);
-      return easy.length ? `ข้อที่มีหลักฐานแล้ว ปรับคะแนนหรือเติมผลงานได้ก่อน\n\n${easy.slice(0, 5).map(c => `• ข้อ ${c.code} ${kpi(c.code).name}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]}`).join('\n\n')}`
+      return easy.length ? `ข้อที่มีหลักฐานแล้ว ปรับคะแนนหรือเติมผลงานได้ก่อน\n\n${easy.slice(0, 5).map(c => `• ข้อ ${full(c.code)}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${goal(c)}`).join('\n\n')}`
         : 'ยังไม่มีข้อที่เก็บหลักฐานแล้วและเพิ่มระดับได้ ลองเก็บหลักฐานของข้อที่เลือกไว้ก่อน';
     }
     if (q === QUESTIONS[2]) {
       const need = tips().filter(c => !c.got && !c.fresh);
-      return need.length ? `ข้อที่เลือกแล้วแต่ยังไม่มีหลักฐาน\n\n${need.map(c => `• ข้อ ${c.code}: ${kpi(c.code).need}`).join('\n')}` : 'ข้อที่เลือกไว้ซึ่งยังเพิ่มระดับได้ มีหลักฐานครบแล้ว';
+      return need.length ? `ข้อที่เลือกแล้วแต่ยังไม่มีหลักฐาน\n\n${need.map(c => `• ข้อ ${label(c.code)}: ${kpi(c.code).need}`).join('\n')}` : 'ข้อที่เลือกไว้ซึ่งยังเพิ่มระดับได้ มีหลักฐานครบแล้ว';
     }
     return byRule();
   }
@@ -726,13 +748,12 @@
     talk.push({ me: true, text: q }); draft = ''; thinking = true; render(); scrollTo(0, document.body.scrollHeight);
     let text;
     if (AI.kind === 'none') text = ruleAnswer(q);
-    else try { text = await AI.chat(talk, tips().map(c => `${c.code} | ${kpi(c.code).name} | ${state(c)} | ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]} | ${kpi(c.code).need}`), daysLeft()); }
+    else try { text = await AI.chat(talk, tips().map(c => `${label(c.code)} | ${kpi(c.code).name} | ${state(c)} | ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${goal(c)} | ${kpi(c.code).need}`), daysLeft()); }
     catch (e) { text = `${e.message}\n\nระหว่างนี้ดูคำแนะนำตามเกณฑ์ได้\n\n${byRule()}`; }
     talk.push({ text }); thinking = false;
     if (tab === 'ask') { render(); document.querySelector('main .msg:last-of-type')?.scrollIntoView({ block: 'start' }); }
   }
   function viewAsk() {
-    if (isHead()) return [headNote()];
     const input = h('textarea', { rows: 2, placeholder: 'พิมพ์คำถาม', 'aria-label': 'คำถามถึง AI', oninput: e => { draft = e.target.value; } });
     input.value = draft;
     return [
@@ -750,27 +771,25 @@
   async function setRole(role) {
     const cur = docs['sel-' + period]?.role;
     if (cur === role) return;
-    const has = current().length || Object.values(docs['sel-' + period]?.codes || {}).some(v => v.level);
-    if (has && role !== roleOf() && !await confirmBox(`เปลี่ยนเป็น${ROLES[role]}?`, `${periodLine(period)}\nหลักฐานยังอยู่ครบ คะแนนของชุดเดิมเก็บไว้ แต่ละรอบมีได้สถานภาพเดียว และต้องเลือกตัวชี้วัดตามชุดของสถานภาพนั้น`, 'เปลี่ยน')) return;
-    await save('sel-' + period, { codes: {}, ...docs['sel-' + period], role }); render();
+    const has = current().length || Object.values(sel()).some(v => v.level);
+    if (has && role !== roleOf() && !await confirmBox(`เปลี่ยนเป็น${ROLES[role]}?`, `${periodLine(period)}\nหลักฐานยังอยู่ครบ คะแนนของชุดเดิมเก็บไว้ แต่ละรอบมีได้สถานภาพเดียว และต้องเลือกตัวชี้วัดกับให้คะแนนตามชุดของสถานภาพนั้น`, 'เปลี่ยน')) return;
+    await save('sel-' + period, { codes: {}, ...docs['sel-' + period], role }); talk = []; suggestions = {}; render();
   }
   const roleCard = () => h('section.card', null, title('user-round', `สถานภาพใน${shortPeriod(period)}`, 'c3'),
     h('p.muted', null, `${periodLine(period)} เลือกได้หนึ่งสถานภาพต่อรอบ`),
     h('div.row.fill', null, Object.entries(ROLES).map(([k, name]) => h('button.btn', { 'aria-pressed': String(docs['sel-' + period]?.role === k), onclick: () => setRole(k) }, name))));
   const mustPick = () => !docs['sel-' + period]?.role;
   const pickFirst = () => [roleCard(), h('div.note', null, h('p', null, 'เลือกสถานภาพของรอบนี้ก่อน จึงจะให้คะแนนและพิมพ์แฟ้มได้'))];
-  const headNote = () => h('div.note', null, h('p', null, h('b', null, 'เกณฑ์ของหัวหน้าสาขายังไม่พร้อม')),
-    h('p', null, 'รอแบบประเมินของหัวหน้าสาขา จึงยังเลือกตัวชี้วัด ให้คะแนน และพิมพ์แบบประเมินของรอบนี้ไม่ได้ เก็บหลักฐานไว้ก่อนได้ตามปกติ'));
 
   /* ---------- หน้าสถิติรายรอบ ---------- */
   function rounds() {
     const list = evs();
     const all = new Set([currentPeriod(), ...Object.keys(docs).filter(k => k.startsWith('sel-')).map(k => k.slice(4)), ...list.flatMap(e => e.periods)]);
     return [...all].sort((a, b) => step(b) - step(a)).map(p => {
-      const s = { '1.1.1': {}, '4.1': {}, ...(docs['sel-' + p]?.codes || {}) };
+      const s = selOf(p), role = roleOf(p);
       const ev = list.filter(e => e.periods.includes(p));
-      const rows = Object.keys(s).filter(kpi).sort((a, b) => order(a) - order(b)).map(c => ({ code: c, level: s[c].level || 0, n: ev.filter(e => e.kpis.includes(c)).length }));
-      return { p, role: roleOf(p), rows, total: total(s), ev: ev.length, used: !!(docs['sel-' + p] || ev.length) };
+      const rows = Object.keys(s).filter(kpi).sort((a, b) => order(a) - order(b)).map(c => ({ name: full(c, s, role), level: s[c].level || 0, n: ev.filter(e => e.kpis.includes(c)).length }));
+      return { p, role, rows, total: total(s), ev: ev.length, used: !!(docs['sel-' + p] || ev.length) };
     }).filter(r => r.used);
   }
   function viewStat() {
@@ -778,17 +797,16 @@
     if (!list.length) return [h('div.card', null, title('chart-column', 'สถิติรายรอบ', 'c3'), h('p.muted', null, 'ยังไม่มีข้อมูล เมื่อเลือกตัวชี้วัด ให้คะแนน หรือเก็บหลักฐาน รอบนั้นจะแสดงที่นี่'))];
     return [
       h('div.card', null, title('chart-column', 'คะแนนประเมินตนเองแต่ละรอบ', 'c3'),
-        h('div.trend', null, list.map(r => h('div', null, h('span', null, shortPeriod(r.p), h('small', null, ROLES[r.role])), h('span', null, r.role === 'lecturer' && h('i', { style: `width:${r.total / 80 * 100}%` })), h('b', null, r.role === 'head' ? 'รอเกณฑ์' : `${r.total}/80`)))),
+        h('div.trend', null, list.map(r => h('div', null, h('span', null, shortPeriod(r.p), h('small', null, ROLES[r.role])), h('span', null, h('i', { style: `width:${r.total / 80 * 100}%` })), h('b', null, `${r.total}/80`)))),
         h('p.muted', null, 'เป็นคะแนนที่คุณให้ตนเอง ไม่ใช่คะแนนจากผู้ประเมิน')),
       list.map((r, i) => {
         // เทียบเฉพาะรอบก่อนที่เป็นสถานภาพเดียวกัน
-        const before = list.slice(i + 1).find(x => x.role === r.role), d = before && r.total - before.total;
-        if (r.role === 'head') return h('details.card.round', { open: i === 0 }, h('summary', null, h('b', null, `${shortPeriod(r.p)} ${ROLES.head}`), h('span', null, 'รอเกณฑ์')), h('p.muted', null, `หลักฐาน ${r.ev} รายการ`), headNote());
+        const before = list.slice(i + 1).find(x => x.role === r.role), d = before && points(r.total - before.total);
         return h('details.card.round', { open: i === 0 },
           h('summary', null, h('b', null, `${shortPeriod(r.p)} ${ROLES[r.role]}`), h('span', null, `${r.total}/80${before ? (d ? ` (${d > 0 ? '+' : ''}${d})` : ' เท่าเดิม') : ''}`)),
           h('p.muted', null, `เลือก ${r.rows.length} ตัวชี้วัด หลักฐาน ${r.ev} รายการ`),
           h('table', null, h('thead', null, h('tr', null, h('th', null, 'ตัวชี้วัด'), h('th', null, 'ระดับ'), h('th', null, 'หลักฐาน'))),
-            h('tbody', null, r.rows.map(x => h('tr', null, h('td', null, `${x.code} ${kpi(x.code).name}`), h('td', null, x.level ? String(x.level) : '-'), h('td', null, String(x.n)))))),
+            h('tbody', null, r.rows.map(x => h('tr', null, h('td', null, x.name), h('td', null, x.level ? String(x.level) : '-'), h('td', null, String(x.n)))))),
           h('button.btn', { onclick: () => { period = r.p; fillPeriods(); goTab('kpi'); } }, 'เปิดรอบนี้'));
       }),
     ];
@@ -812,15 +830,12 @@
   /* ---------- หน้าภาพรวม ---------- */
   const goTab = t => { tab = t; render(); scrollTo(0, 0); };
   function viewHome() {
-    if (isHead()) return [roleCard(), headNote(), savedLine(), installCard(), h('section.hero', null, banner()),
-      h('div.row.fill', null, h('button.btn', { onclick: () => chooseFiles({ camera: true }, addFiles) }, icon('camera'), 'ถ่ายรูป'),
-        h('button.btn', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF'))];
     const s = sel(), all = current(), gaps = audit(), codes = [1, 2, 3, 4].map(n => inPart(n, s));
     const done = codes.flat().filter(c => evOf(c).length || s[c].have === 'yes').length;
     const days = Math.ceil((periodEnd(period) - new Date().setHours(0, 0, 0, 0)) / 864e5), un = unsafe(), pics = all.filter(e => e.files[0]?.thumb).slice(-8).reverse();
-    const bar = c => h('button.bar', { title: `${c} ${kpi(c).name}`, 'aria-label': `${c} ${kpi(c).name} ${s[c].level ? `ระดับ ${s[c].level}` : 'ยังไม่ให้คะแนน'} หลักฐาน ${evOf(c).length} รายการ`, onclick: () => editKpi(c) },
-      h('span.num', null, s[c].level ? String(s[c].level) : ''), h('span.track', null, h('i', { style: `height:${(s[c].level || 0) * 20}%` })), h('span.dot' + (evOf(c).length || s[c].have === 'yes' ? '.on' : '')), h('span.code', null, c));
-    const gap = n => Array.from({ length: PARTS[n].count - codes[n - 1].length }, () => h('button.bar.none', { 'aria-label': `เลือกตัวชี้วัดส่วนที่ ${n}`, onclick: () => addKpi(n) }, h('span.num'), h('span.track'), h('span.dot'), h('span.code', null, '+')));
+    const bar = c => h('button.bar', { title: full(c), 'aria-label': `${full(c)} ${s[c].level ? `ระดับ ${s[c].level}` : 'ยังไม่ให้คะแนน'} หลักฐาน ${evOf(c).length} รายการ`, onclick: () => editKpi(c) },
+      h('span.num', { style: String(s[c].level || '').length > 1 && 'font-size:.6rem' }, s[c].level ? String(s[c].level) : ''), h('span.track', null, h('i', { style: `height:${(s[c].level || 0) * 20}%` })), h('span.dot' + (evOf(c).length || s[c].have === 'yes' ? '.on' : '')), h('span.code', null, short(c)));
+    const gap = n => Array.from({ length: setOf().parts[n].count - codes[n - 1].length }, () => h('button.bar.none', { 'aria-label': `เลือกตัวชี้วัดส่วนที่ ${n}`, onclick: () => addKpi(n) }, h('span.num'), h('span.track'), h('span.dot'), h('span.code', null, '+')));
     const stat = (ic, n, t, on) => h('button.stat', { onclick: on }, icon(ic), h('b', null, String(n)), h('span', null, t));
     return [
       !docs['sel-' + period]?.role && roleCard(),
@@ -828,9 +843,9 @@
       savedLine(),
       installCard(),
       h('section.hero', null, banner(),
-        h('div.hero-top', null, h('div', null, h('p', null, 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
+        h('div.hero-top', null, h('div', null, h('p', null, isHead() ? 'คะแนนหัวหน้าสาขา' : 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
           h('p.when', null, icon('calendar-days'), days < 0 ? 'รอบนี้สิ้นสุดแล้ว' : days === 0 ? 'รอบนี้สิ้นสุดวันนี้' : `เหลือ ${days} วันในรอบนี้`)),
-        h('div.bars', null, [1, 2, 3, 4].map(n => h('div.set', { style: `flex:${PARTS[n].count}` }, h('div.cols', null, codes[n - 1].map(bar), gap(n)), h('p', null, `ส่วน ${n}`)))),
+        h('div.bars', null, [1, 2, 3, 4].map(n => h('div.set', { style: `flex:${setOf().parts[n].count}` }, h('div.cols', null, codes[n - 1].map(bar), gap(n)), h('p', null, `ส่วน ${n}`)))),
         h('p.key', null, 'ความสูงคือระดับ 1 ถึง 5 จุดทึบคือมีหลักฐานแล้ว แตะแท่งเพื่อแก้ไข')),
       h('div.stats', null, stat('folder-open', all.length, 'หลักฐานรอบนี้', () => goTab('ev')), stat('circle-check', `${done}/16`, 'ข้อที่มีหลักฐาน', () => goTab('kpi')), stat('triangle-alert', gaps.length, 'จุดที่ยังขาด', checkup)),
       h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดตัวชี้วัดส่วนไหน'),
@@ -846,36 +861,35 @@
   }
 
   /* ---------- หน้าตัวชี้วัด ---------- */
-  const total = s => Object.values(s).reduce((a, v) => a + (v.level || 0), 0);
+  const total = s => points(Object.values(s).reduce((a, v) => a + (v.level || 0), 0));
   function viewKpi() {
     if (mustPick()) return pickFirst();
-    if (isHead()) return [roleCard(), headNote()];
     const s = sel(), n = Object.keys(s).length;
     return [
       roleCard(),
       h('div.card', null, h('div.row.between', null, title('star', 'คะแนนประเมินตนเอง', 'c3'), h('span.lvl', null, `${total(s)}/80`)),
         h('p.muted', null, n < 16 ? `เลือกแล้ว ${n} จาก 16 ตัวชี้วัด` : 'เลือกครบ 16 ตัวชี้วัดแล้ว'),
-        h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดส่วนไหน')),
+        h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดส่วนไหน'),
+        isHead() && h('p.muted', null, 'วช. คือเลขข้อในแบบของตำแหน่งวิชาการ (มทร.พม. 2/1-7)'), clashes().map(t => h('p.warn', null, t))),
       [1, 2, 3, 4].map(p => {
-        const have = inPart(p, s), P = PARTS[p];
+        const have = inPart(p, s), P = setOf().parts[p];
         return h('section.card', null, h('div.row.between', null, title(['book-open', 'list-checks', 'star', 'circle-check'][p - 1], `ส่วนที่ ${p} ${P.short}`, ['', 'c2', 'c3', 'c4'][p - 1]), h('span.muted', null, `${have.length}/${P.count} ข้อ`)), h('p.muted', null, P.rule),
-          h('div', null, have.map(c => h('button.kpi', { onclick: () => editKpi(c) }, h('span', null, h('b', null, c), ` ${kpi(c).name} `, MUST.includes(c) && h('span.tag', null, 'บังคับ'),
+          h('div', null, have.map(c => h('button.kpi', { onclick: () => editKpi(c) }, h('span', null, h('b', null, label(c)), ` ${kpi(c).name} `, setOf().must.includes(c) && h('span.tag', null, 'บังคับ'),
             h('small', { className: evOf(c).length ? 'muted' : 'warn', style: 'display:block' }, evOf(c).length ? `หลักฐาน ${evOf(c).length} รายการ` : 'ยังไม่มีหลักฐาน')),
           h('span.lvl', null, s[c].level ? `${s[c].level}/5` : h('small', null, 'ให้คะแนน'))))),
           h('button.btn', { onclick: () => addKpi(p) }, icon('book-open'), have.length < P.count ? `เปิดตัวเลือก ขาดอีก ${P.count - have.length} ข้อ` : 'เปิดตัวเลือกเพื่อสลับข้อ'));
       }),
     ];
   }
-  const MUST = ['1.1.1', '4.1'];       // ข้อที่แบบฟอร์มบังคับ เอาออกไม่ได้
   const SIDES = ['', 'การเรียนการสอน', 'การวิจัย', 'บริการวิชาการ', 'ทำนุบำรุงศิลปวัฒนธรรม'];
   // เปิดตัวเลือกทั้งหมดของส่วน p: ส่วนที่ 1 เลือกด้านละข้อ ส่วนอื่นเลือกได้ตามจำนวน
   function addKpi(p, side = '') {
-    const s = sel(), P = PARTS[p], chosen = new Set(inPart(p, s)), start = [...chosen].join(), box = h('div.group'), count = h('p.count', { role: 'status' });
-    const sideOf = c => p < 3 ? c.slice(0, 3) : '';
+    const s = sel(), P = setOf().parts[p], head = isHead(), chosen = new Set(inPart(p, s)), start = [...chosen].join(), box = h('div.group'), count = h('p.count', { role: 'status' });
+    const sideOf = c => head ? (p !== 2 ? '' : c[0] === 'H' ? 'H' : c.slice(0, 3)) : p < 3 ? c.slice(0, 3) : '';
     function tap(c) {
       if (chosen.has(c)) chosen.delete(c);
       else {
-        if (p === 1) for (const x of [...chosen]) if (sideOf(x) === sideOf(c)) chosen.delete(x);   // สลับข้อในด้านเดียวกัน
+        if (p === 1 && !head) for (const x of [...chosen]) if (sideOf(x) === sideOf(c)) chosen.delete(x);   // สลับข้อในด้านเดียวกัน
         if (chosen.size >= P.count) return toast(`เลือกครบ ${P.count} ข้อแล้ว แตะข้อที่เลือกไว้เพื่อเอาออกก่อน`);
         chosen.add(c);
       }
@@ -883,12 +897,13 @@
     }
     function draw() {
       count.textContent = `เลือกแล้ว ${chosen.size} จาก ${P.count} ข้อ`;
-      const groups = Map.groupBy ? Map.groupBy(KPIS.filter(k => k.part === p), k => sideOf(k.code)) : KPIS.filter(k => k.part === p).reduce((m, k) => m.set(sideOf(k.code), [...(m.get(sideOf(k.code)) || []), k]), new Map());
+      const list = setOf().kpis;
+      const groups = Map.groupBy ? Map.groupBy(list.filter(k => k.part === p), k => sideOf(k.code)) : list.filter(k => k.part === p).reduce((m, k) => m.set(sideOf(k.code), [...(m.get(sideOf(k.code)) || []), k]), new Map());
       box.replaceChildren(count, ...[...groups].map(([g, list]) => h('section.pick', { id: g && 'side-' + g },
-        g && h('h3', null, `${g} ${SIDES[+g[2]]} `, p === 1 && h('span.tag', null, list.length > 1 ? 'บังคับเลือก 1 ข้อ' : 'บังคับ')),
+        g && h('h3', null, g === 'H' ? '2.1 ภาระงานสอน ' : head ? `2.2 เลือกจากด้าน${SIDES[+g[2]]}` : `${g} ${SIDES[+g[2]]} `, p === 1 && h('span.tag', null, list.length > 1 ? 'บังคับเลือก 1 ข้อ' : 'บังคับ')),
         list.map(k => {
-          const must = MUST.includes(k.code), n = evOf(k.code).length;
-          return h('button.opt', { 'aria-pressed': String(chosen.has(k.code)), disabled: must, onclick: () => tap(k.code) }, h('b', null, `${k.code} ${k.name} `, must && h('span.tag', null, 'บังคับ')),
+          const must = setOf().must.includes(k.code), no = head && isPick(k.code) ? `วช. ${k.code}` : label(k.code), n = evOf(k.code).length;
+          return h('button.opt', { 'aria-pressed': String(chosen.has(k.code)), disabled: must, onclick: () => tap(k.code) }, h('b', null, `${no} ${k.name} `, must && h('span.tag', null, 'บังคับ')),
             h('small', null, `หลักฐาน: ${k.need}`), n > 0 && h('small', null, `มีหลักฐานแล้ว ${n} รายการ`));
         }))));
     }
@@ -897,7 +912,7 @@
       const now = sel(), next = Object.fromEntries(Object.entries(now).filter(([c]) => kpi(c)?.part !== p || chosen.has(c)));
       for (const c of chosen) next[c] ||= {};
       const lost = Object.keys(now).filter(c => !next[c] && Object.keys(now[c]).length);
-      if (lost.length && !await confirmBox('เอาตัวชี้วัดออก?', `คะแนนและข้อมูลที่กรอกในข้อ ${lost.join(', ')} จะถูกลบ ส่วนหลักฐานยังอยู่`, 'เอาออก')) return;
+      if (lost.length && !await confirmBox('เอาตัวชี้วัดออก?', `คะแนนและข้อมูลที่กรอกในข้อ ${lost.map(c => label(c, now)).join(', ')} จะถูกลบ ส่วนหลักฐานยังอยู่`, 'เอาออก')) return;
       if (await saveSel(next)) { close(); render(); toast('บันทึกตัวชี้วัดแล้ว'); }
     } }, 'ใช้ข้อที่เลือก')], { full: true, closeText: 'ยกเลิก', guard: async () => [...chosen].join() === start || confirmBox('ยังไม่ได้บันทึก', 'ตัวชี้วัดที่เพิ่งเลือกจะไม่ถูกใช้', 'ปิดโดยไม่บันทึก') });
     if (side) document.getElementById('side-' + side)?.scrollIntoView();
@@ -911,46 +926,53 @@
   }
   const LEVELS = [1, 2, 3, 4, 5].map(n => [n, String(n)]);
   function editKpi(code) {
-    const k = kpi(code), s = sel(), v = structuredClone(s[code] || {}), must = MUST.includes(code), mine = evOf(code);
+    const k = kpi(code), s = sel(), v = structuredClone(s[code] || {}), must = setOf().must.includes(code), proof = evOf(code);
     v.review ||= [];
     const levels = h('div.pick');
-    const draw = () => levels.replaceChildren(...Object.entries(k.levels).map(([l, t]) => h('button.opt', { 'aria-pressed': String(v.level === +l),
+    // ข้อที่แบบฟอร์มให้คำนวณเอง: กรอกค่าคะแนน 0 ถึง 5 มีทศนิยมได้
+    const number = (text, value, on) => { const i = h('input', { type: 'number', inputMode: 'decimal', min: 0, max: 5, step: 0.01, value: value || '', 'aria-label': text, oninput: () => {
+      const n = i.value === '' ? 0 : Number(i.value), ok = Number.isFinite(n) && n >= 0 && n <= 5;
+      i.setCustomValidity(ok && i.validity.badInput !== true ? '' : 'กรอกได้ 0 ถึง 5'); on(ok ? points(n) : NaN); } }); return i; };
+    if (k.score) levels.append(h('p.muted', null, k.score), h('label.f', null, 'ค่าคะแนนที่คำนวณได้ (0 ถึง 5)', number('ค่าคะแนนที่คำนวณได้', v.level, n => { v.level = n; }),
+      h('small', null, 'แบบฟอร์มไม่ได้กำหนดเกณฑ์รายระดับของข้อนี้ คำนวณแล้วกรอกคะแนนเอง มีทศนิยมได้ เช่น 3.75')));
+    const draw = () => k.score || levels.replaceChildren(...Object.entries(k.levels).map(([l, t]) => h('button.opt', { 'aria-pressed': String(v.level === +l),
       onclick: () => { v.level = v.level === +l ? undefined : +l; draw(); } }, h('b', null, `ระดับ ${l}`), t !== `ระดับ ${l}` && h('small', null, t))));
     draw();
     const area = (key, max) => h('textarea', { value: v[key] || '', maxLength: max, rows: 2, oninput: e => { v[key] = e.target.value; } });
     const base = area('base', 200), result = area('result', 300);
     const missing = h('input', { value: v.missing || '', maxLength: 120, oninput: e => { v.missing = e.target.value; } });
     const own = /^4\.1[23]$/.test(code) && h('input', { value: v.topic || '', maxLength: 160, oninput: e => { v.topic = e.target.value; } });
-    const close = sheet('dlg', `${code} ${k.name}`, [
+    const close = sheet('dlg', full(code), [
       own && h('label.f', null, 'เรื่องที่ตกลงร่วมกันกับผู้ประเมิน', own, h('small', null, 'พิมพ์ต่อท้ายชื่อตัวชี้วัดในทุกไฟล์')),
       k.items && h('section.group', null, h('h3', null, 'นับจากรายการเหล่านี้'), h('ol', null, k.items.map(t => h('li', null, t)))),
       h('section.group', null, h('h3', null, 'คะแนนประเมินตนเอง'), levels),
       h('section.group', null, h('h3', null, 'ข้อตกลงและผลงาน'),
         choose('ค่าเป้าหมายที่ตกลงไว้', LEVELS, v.target, n => { v.target = n; }),
         h('label.f', null, 'ผลการดำเนินงาน', result),
-        mine.length > 0 && h('button.link', { onclick: () => { result.value = v.result = `${mine.length} รายการ: ${mine.map(e => e.title).join(', ')}`.slice(0, 300); } }, 'เติมจากชื่อหลักฐานที่แนบ'),
+        proof.length > 0 && h('button.link', { onclick: () => { result.value = v.result = `${proof.length} รายการ: ${proof.map(e => e.title).join(', ')}`.slice(0, 300); } }, 'เติมจากชื่อหลักฐานที่แนบ'),
         h('label.f', null, 'ข้อมูลพื้นฐานในรอบที่ผ่านมา', base)),
       h('section.group', null, h('h3', null, 'หลักฐาน'), h('p.muted', null, `ต้องใช้: ${k.need}`, k.rounds > 1 && ` ใช้ได้ ${k.rounds} รอบ`),
-        mine.map(e => h('div.ev', null, thumb(e), h('p', null, e.title))),
-        choose('ช่องหลักฐานบนใบสรุป', [['yes', 'มี'], ['no', 'ไม่มี']], v.have, x => { v.have = x; }, `ไม่เลือก = ดูจากไฟล์ที่แนบ (ตอนนี้คือ "${mine.length ? 'มี' : 'ไม่มี'}") เลือก "มี" เองเมื่อส่งเป็นเล่มแยก`),
+        proof.map(e => h('div.ev', null, thumb(e), h('p', null, e.title))),
+        choose('ช่องหลักฐานบนใบสรุป', [['yes', 'มี'], ['no', 'ไม่มี']], v.have, x => { v.have = x; }, `ไม่เลือก = ดูจากไฟล์ที่แนบ (ตอนนี้คือ "${proof.length ? 'มี' : 'ไม่มี'}") เลือก "มี" เองเมื่อส่งเป็นเล่มแยก`),
         h('label.f', null, 'หลักฐานที่ไม่มี', missing)),
       h('details', { open: v.review.some(Boolean) }, h('summary', null, 'คะแนนจากผู้ประเมิน (กรอกเมื่อทราบผล)'),
-        h('div.group', null, [0, 1, 2].map(i => choose(`ผู้ประเมิน ${i + 1}`, LEVELS, v.review[i] || undefined, n => { v.review[i] = n || 0; })))),
+        h('div.group', null, [0, 1, 2].map(i => k.score ? h('label.f', null, `ผู้ประเมิน ${i + 1}`, number(`ผู้ประเมิน ${i + 1}`, v.review[i], n => { v.review[i] = n; })) : choose(`ผู้ประเมิน ${i + 1}`, LEVELS, v.review[i] || undefined, n => { v.review[i] = n || 0; })))),
     ], [
-      !must && h('button.btn.danger', { onclick: async () => { delete s[code]; if (await saveSel(s)) { close(); render(); toast(`ไม่ใช้ข้อ ${code} ในรอบนี้แล้ว หลักฐานยังอยู่`); } } }, 'ไม่ใช้ข้อนี้'),
+      !must && h('button.btn.danger', { onclick: async () => { delete s[code]; if (await saveSel(s)) { close(); render(); toast(`ไม่ใช้ข้อ ${label(code)} ในรอบนี้แล้ว หลักฐานยังอยู่`); } } }, 'ไม่ใช้ข้อนี้'),
       h('button.btn.main', { onclick: async () => {
+        if ([v.level, ...v.review].some(Number.isNaN)) return toast('คะแนนต้องอยู่ระหว่าง 0 ถึง 5');
         const d = {};
         for (const [key, x] of Object.entries(v)) { const y = typeof x === 'string' ? x.trim() : key === 'review' ? (x.some(Boolean) ? [0, 1, 2].map(i => x[i] || 0) : null) : x; if (y) d[key] = y; }
         if (await saveSel({ ...s, [code]: d })) { close(); render(); toast('บันทึกแล้ว'); } } }, 'บันทึก')],
       { full: true, guard: guardOf(() => JSON.stringify([v.level, v.target, v.have, v.base || '', v.result || '', v.missing || '', v.topic || '', [0, 1, 2].map(i => v.review[i] || 0)])) });
   }
-  // ช่องที่เหลือของแบบ มทร.พม. 2/1-7: ผู้ประเมิน วันที่ลงนาม และความเห็น
+  // ช่องที่เหลือของแบบ มทร.พม.: ผู้ประเมิน วันที่ลงนาม และความเห็น
   function editForm() {
     const f = formOf(), i = {};
     const field = (key, label, o = {}, tag = 'input') => h('label.f', null, label, i[key] = h(tag, { value: f[key] || '', maxLength: tag === 'input' ? 100 : 500, autocomplete: 'off', ...o }));
     const read = () => Object.fromEntries(Object.entries(i).map(([k, e]) => [k, e.value.trim()]).filter(([, x]) => x));
     const parts = [
-      field('evName', 'ชื่อผู้ประเมิน'), field('evPos', 'ตำแหน่งผู้ประเมิน', { list: 'pos-list', placeholder: 'เช่น หัวหน้าสาขาวิชา' }),
+      field('evName', 'ชื่อผู้ประเมิน'), field('evPos', 'ตำแหน่งผู้ประเมิน', { list: 'pos-list', placeholder: isHead() ? 'เช่น รองคณบดี' : 'เช่น หัวหน้าสาขาวิชา' }),
       h('datalist', { id: 'pos-list' }, ['หัวหน้าสาขาวิชา', 'รองคณบดี', 'คณบดี', 'ผู้อำนวยการวิทยาลัย'].map(value => h('option', { value }))),
       field('evAff', 'สังกัดผู้ประเมิน'),
       field('agreed', 'วันที่ลงนามข้อตกลง', { type: 'date' }), field('signed', 'วันที่ลงนามผลการประเมิน', { type: 'date' }),
@@ -1058,9 +1080,10 @@
   /* ---------- หน้าพิมพ์แฟ้ม ---------- */
   function book() {
     const s = sel();
-    return { profile: profile(), account: Drive.on ? Drive.owner : '', period, form: formOf(), rows: Object.keys(s).sort((a, b) => order(a) - order(b)).map(c => {
+    return { set: setOf(), head: isHead(), profile: { ...profile(), position: isHead() ? [profile().position, 'หัวหน้าสาขาวิชา'].filter(Boolean).join(' / ') : profile().position }, account: Drive.on ? Drive.owner : '', period, form: formOf(), rows: Object.keys(s).sort((a, b) => order(a) - order(b)).map(c => {
       const evs = evOf(c), v = s[c], k = kpi(c);
-      return { ...v, kpi: v.topic ? { ...k, name: `${k.name}: ${v.topic}` } : k, evs, have: v.have ? v.have === 'yes' : evs.length > 0, review: v.review || [] };
+      const from = isHead() && isPick(c) ? ` (วช. ${c})` : '';
+      return { ...v, id: c, kpi: { ...k, code: short(c, s), name: `${k.name}${v.topic ? `: ${v.topic}` : ''}${from}` }, evs, have: v.have ? v.have === 'yes' : evs.length > 0, review: v.review || [] };
     }) };
   }
   async function download(name, blob) {
@@ -1106,7 +1129,9 @@
   function edpexCard() {
     const years = [...new Set(evs().flatMap(e => e.periods.map(p => p.split('-')[0])))].sort().reverse();
     if (!years.includes(edYear)) edYear = '';
-    const n = Edpex.rows(evs(), edYear).length;
+    // ใช้เฉพาะข้อของสถานภาพในรอบที่ส่งออก
+    const list = evs().map(e => { const ps = e.periods.filter(p => !edYear || p.startsWith(edYear + '-')); return { ...e, kpis: e.kpis.filter(c => ps.some(p => inSet(c, p))) }; });
+    const n = Edpex.rows(list, edYear).length;
     return h('section.card', null, title('file-spreadsheet', 'ข้อมูลสำหรับ EdPEx', 'c2'),
       h('p.muted', null, 'ไฟล์ Excel รูปแบบเดียวกันทุกท่าน ส่งให้ผู้ดูแลคณะรวม มีชื่อผลงานและข้อมูลของท่าน ไม่มีคะแนนประเมินตนเอง ไม่มีไฟล์หลักฐาน'),
       h('label.f', null, 'ช่วงข้อมูล', h('select', { onchange: e => { edYear = e.target.value; render(); } },
@@ -1114,19 +1139,20 @@
       h('p.muted', null, n ? `จะส่งออก ${n} ผลงาน เฉพาะรายการที่เลือกตัวชี้วัดแล้ว` : 'ยังไม่มีหลักฐานที่เลือกตัวชี้วัดในช่วงนี้'),
       h('button.btn', { disabled: !n, onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => {
         const who = (profile().name || '').replace(/[\\/:*?"<>|\s]+/g, '_');
-        await download(`EdPEx_${edYear || 'ทุกปี'}${who ? '_' + who : ''}.xlsx`, await Edpex.workbook({ evs: evs(), year: edYear, profile: profile(), kpiName: c => `${c} ${kpi(c)?.name || ''}` }));
+        await download(`EdPEx_${edYear || 'ทุกปี'}${who ? '_' + who : ''}.xlsx`, await Edpex.workbook({ evs: list, year: edYear, profile: profile(), kpiName: c => `${c[0] === 'H' ? 'หัวหน้าสาขา ' : ''}${c.replace(/^H/, '')} ${kpi(c)?.name || ''}` }));
       }) }, icon('file-spreadsheet'), 'ส่งออกข้อมูล EdPEx'));
   }
+  // ข้อที่เลือกคู่กันแล้วอาจเป็นงานเดียวกัน ซึ่งแบบฟอร์มห้ามนับซ้ำระหว่างส่วน
+  const clashes = () => { const s = sel(); return setOf().pairs.filter(([a, b]) => s[a] && s[b]).map(([a, b]) => `ข้อ ${label(a)} กับข้อ ${label(b)} เป็นงานลักษณะเดียวกัน ตรวจว่าไม่ได้นับผลงานชิ้นเดียวกันซ้ำ`); };
   function viewOut() {
     if (mustPick()) return [...pickFirst(), ownerCard(), edpexCard(), !Drive.on && sharedCard()];
-    if (isHead()) return [roleCard(), headNote(), ownerCard(), edpexCard(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
-      h('button.btn', { onclick: e => busy(e.target, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรอง'))];
     const p = profile(), b = book(), warns = [];
-    const waiting = current().filter(e => !e.kpis.length).length, off = current().filter(e => e.kpis.length && !e.kpis.some(c => sel()[c])).length;
+    const waiting = current().filter(e => !mine(e).length).length, off = current().filter(e => mine(e).length && !mine(e).some(c => sel()[c])).length;
     if (b.rows.length < 16) warns.push(`เลือกตัวชี้วัดแล้ว ${b.rows.length} จาก 16 ข้อ`);
     const noLevel = b.rows.filter(r => !r.level), noEv = b.rows.filter(r => !r.have);
     if (noLevel.length) warns.push(`ยังไม่ให้คะแนน: ${noLevel.map(r => r.kpi.code).join(', ')}`);
     if (noEv.length) warns.push(`ยังไม่มีหลักฐาน: ${noEv.map(r => r.kpi.code).join(', ')}`);
+    warns.push(...clashes());
     if (waiting) warns.push(`มีหลักฐาน ${waiting} รายการที่ยังไม่เลือกตัวชี้วัด จะไม่ถูกพิมพ์`);
     if (off) warns.push(`มีหลักฐาน ${off} รายการอยู่ในข้อที่ไม่ได้ใช้รอบนี้ จะไม่ถูกพิมพ์`);
     return [
@@ -1136,8 +1162,8 @@
         h('p.muted', null, 'ตรวจแบบไม่ใช้กระดาษ: ส่งไฟล์ PDF ให้ผู้ประเมิน เปิดบน iPad หรือคอมพิวเตอร์ พิมพ์คะแนนลงในช่องหรือเขียนด้วยปากกาได้ แตะรายการในสารบัญเพื่อไปหน้านั้น'),
         h('button.btn.main', { onclick: e => busy(e.target, 'กำลังจัดแฟ้ม', preview) }, icon('printer'), inClaude ? 'เปิดดูทั้งแฟ้มและบันทึก PDF' : 'เปิดดูทั้งแฟ้มและพิมพ์'),
         h('button.btn', { onclick: e => busy(e.target, 'กำลังสร้าง Word', async say => { const bk = book(); await download(fileName('docx'), await Book.word(bk, await Book.sheets(bk, store.getFile, say))); }) }, icon('file-text'), 'บันทึกเป็น Word (แก้ไขได้)')),
-      h('section.card', null, title('file-spreadsheet', 'แบบ มทร.พม. 2/1-7', 'c2'), h('p.muted', null, 'แบบข้อตกลงฉบับเต็มที่กรอกเป้าหมาย ผลการดำเนินงาน คะแนน และรายการหลักฐานให้แล้ว'),
-        h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => download(fileName('xlsx').replace('แฟ้มประเมิน', 'แบบ_มทรพม_2-1-7'), await Book.excel(book()))) }, icon('file-spreadsheet'), 'บันทึกเป็น Excel (แก้ไขได้)')),
+      h('section.card', null, title('file-spreadsheet', 'แบบ มทร.พม. ' + setOf().form, 'c2'), h('p.muted', null, 'แบบข้อตกลงฉบับเต็มที่กรอกเป้าหมาย ผลการดำเนินงาน คะแนน และรายการหลักฐานให้แล้ว'),
+        h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => download(fileName('xlsx').replace('แฟ้มประเมิน', 'แบบ_มทรพม_' + setOf().file), await Book.excel(book()))) }, icon('file-spreadsheet'), 'บันทึกเป็น Excel (แก้ไขได้)')),
       edpexCard(),
       Drive.on && h('section.card', null, title('cloud', 'Google Drive ของคุณ'),
         h('p.muted', null, Drive.owner ? `บัญชี ${Drive.owner} แยกโฟลเดอร์ตามรอบประเมิน` : 'หลักฐานจะอยู่ใน Drive ของคุณเอง แยกโฟลเดอร์ตามรอบ และเปิดใช้ได้ทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเท่านั้น'), driveButton('btn'),
@@ -1309,6 +1335,7 @@
     fillPeriods();
     const slow = setTimeout(() => { $('main').replaceChildren(h('p.muted', null, 'ยังเชื่อมต่อที่เก็บข้อมูลไม่ได้ กำลังลองต่อ')); }, 10000);
     try {
+      AI.set = setOf;
       await AI.init();
       let who = { id: '', key: null };
       if (!inClaude) {

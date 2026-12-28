@@ -1,10 +1,10 @@
 // สร้างแฟ้ม A4: ปกแฟ้ม สารบัญ ใบสรุป 2 แผ่น แล้วเรียงหลักฐานตามเลขตัวชี้วัด หลักฐานหน้าละแผ่น
-// book = {profile, period, form, rows:[{kpi, level, target, base, result, have, missing, review:[3], evs}]}
+// book = {set, head, profile, period, form, rows:[{id, kpi, level, target, base, result, have, missing, review:[3], evs}]}
 (function () {
   const PT = 200 / 72;              // 200 จุดต่อนิ้ว
   const W = Math.round(595.3 * PT), H = Math.round(841.9 * PT);
   const FONT = 'TH Sarabun Print';
-  const TITLE = ['ตารางสรุปตัวชี้วัดที่ดำเนินการ', 'ตามข้อตกลงการประเมินผลสัมฤทธิ์ของงาน ของพนักงานมหาวิทยาลัย', 'ตำแหน่งวิชาการ'];
+  const TITLE = book => ['ตารางสรุปตัวชี้วัดที่ดำเนินการ', 'ตามข้อตกลงการประเมินผลสัมฤทธิ์ของงาน ของพนักงานมหาวิทยาลัย', book.set.post];
   // ความกว้างคอลัมน์ใบปะหน้า (twips)
   const COLS = [3620, 560, 800, 800, 800, 800, 430, 550, 950, 1500];
   const REVIEW = [1, 2, 3].map(n => `คะแนนจากการตรวจสอบโดยผู้ประเมิน ${n}`);
@@ -14,9 +14,10 @@
   const owner = b => [b.profile.name, b.account].filter(Boolean).join('  ');
   const score = l => l ? String(l) : '';
   const partRows = (book, n) => book.rows.filter(r => r.kpi.part === n);
-  const sum = rows => rows.reduce((s, r) => s + (r.level || 0), 0);
+  const round2 = n => Math.round(n * 100) / 100;
+  const sum = rows => round2(rows.reduce((s, r) => s + (r.level || 0), 0));
   // รวมคะแนนผู้ประเมินเมื่อให้ครบทุกข้อเท่านั้น
-  const sumBy = (rows, i) => { return rows.length && rows.every(r => r.review[i]) ? String(rows.reduce((s, r) => s + r.review[i], 0)) : ''; };
+  const sumBy = (rows, i) => { return rows.length && rows.every(r => r.review[i]) ? String(round2(rows.reduce((s, r) => s + r.review[i], 0))) : ''; };
   const kpiLine = r => `ตัวชี้วัด ${r.kpi.code} ${r.kpi.name}`;
   const levelLine = r => r.level
     ? `คะแนนประเมินตนเอง ${r.level} จาก 5${r.kpi.levels[r.level] ? ` : ${r.kpi.levels[r.level]}` : ''}` : 'คะแนนประเมินตนเอง ........ จาก 5';
@@ -59,7 +60,7 @@
     const list = [{ kind: 'kpi', text: 'ใบสรุปตัวชี้วัดและคะแนน', at: 'sum' }];
     for (const n of [1, 2, 3, 4]) {
       const rows = partRows(book, n);
-      if (rows.length) list.push({ kind: 'part', text: PARTS[n].title });
+      if (rows.length) list.push({ kind: 'part', text: book.set.parts[n].title });
       for (const row of rows) {
         const own = pages.map((p, i) => [p, i]).filter(([p]) => p.row === row && p.page === 1);
         list.push({ kind: 'kpi', text: `${row.kpi.code} ${row.kpi.name}`, at: own[0]?.[1], none: own.length ? '' : row.have ? 'ส่งแยกเล่ม' : 'ไม่มี' });
@@ -93,11 +94,12 @@
     const width = i => ({ size: COLS[i], type: D.WidthType.DXA });
 
     const head = () => [
-      ...TITLE.map(t => para(t, { alignment: C }, { bold: true, size: 32 })),
+      ...TITLE(book).map(t => para(t, { alignment: C }, { bold: true, size: 32 })),
       para(periodLine(book.period), { alignment: C }, { size: 32 }),
       para(who(book.profile).join('  '), { alignment: C, spacing: { after: 100 } }, { size: 30 }),
     ];
     const small = { size: 22 };
+    const thin = n => String(n || '').length > 3 ? { size: 22 } : {};   // คะแนนทศนิยมให้อยู่บรรทัดเดียว
     const thead = () => [
       new D.TableRow({ tableHeader: true, cantSplit: true, children: [
         cell('ตัวชี้วัด', { rowSpan: 2, width: width(0) }, { alignment: C }, { bold: true }),
@@ -113,19 +115,19 @@
     ];
     const blue = { type: D.ShadingType.CLEAR, fill: 'C6D9F1', color: 'auto' };
     const part = n => {
-      const P = PARTS[n], rows = partRows(book, n), b = { bold: true };
+      const P = book.set.parts[n], rows = partRows(book, n), b = { bold: true };
       const mk = (i, t, o = {}, p = {}, r = {}) => cell(t, { width: width(i), ...o }, p, r);
       return [
         new D.TableRow({ cantSplit: true, children: [
           mk(0, P.title, { shading: blue }, {}, b), mk(1, String(P.full), { shading: blue }, { alignment: C }, b),
-          mk(2, sum(rows) ? String(sum(rows)) : '', { shading: blue }, { alignment: C }, b),
-          ...[0, 1, 2].map(i => mk(3 + i, sumBy(rows, i), { shading: blue }, { alignment: C }, b)),
+          mk(2, sum(rows) ? String(sum(rows)) : '', { shading: blue }, { alignment: C }, { ...b, ...thin(sum(rows)) }),
+          ...[0, 1, 2].map(i => mk(3 + i, sumBy(rows, i), { shading: blue }, { alignment: C }, { ...b, ...thin(sumBy(rows, i)) })),
           ...[6, 7, 8].map(i => mk(i, '', { shading: blue })),
           mk(9, P.remark, { rowSpan: rows.length + 1, verticalAlign: D.VerticalAlign.TOP }, {}, small),
         ] }),
         ...rows.map(r => new D.TableRow({ cantSplit: true, children: [
-          mk(0, `${r.kpi.code} ${r.kpi.name}`, {}, {}, { size: 26 }), mk(1, '5', {}, { alignment: C }), mk(2, score(r.level), {}, { alignment: C }),
-          ...[0, 1, 2].map(i => mk(3 + i, score(r.review[i]), {}, { alignment: C })),
+          mk(0, `${r.kpi.code} ${r.kpi.name}`, {}, {}, { size: book.head ? 24 : 26 }), mk(1, '5', {}, { alignment: C }), mk(2, score(r.level), {}, { alignment: C }, thin(r.level)),
+          ...[0, 1, 2].map(i => mk(3 + i, score(r.review[i]), {}, { alignment: C }, thin(r.review[i]))),
           mk(6, r.have ? '✓' : '', {}, { alignment: C }, { font: 'Segoe UI Symbol', size: 22 }),
           mk(7, r.have ? '' : '✓', {}, { alignment: C }, { font: 'Segoe UI Symbol', size: 22 }),
           mk(8, r.missing || '', {}, {}, small),
@@ -134,8 +136,8 @@
     };
     const total = () => new D.TableRow({ cantSplit: true, height: { value: 560, rule: D.HeightRule.ATLEAST }, children: [
       cell('รวมคะแนน', { width: width(0) }, { alignment: C }, { bold: true }), cell('80', { width: width(1) }, { alignment: C }, { bold: true }),
-      cell(sum(book.rows) ? String(sum(book.rows)) : '', { width: width(2) }, { alignment: C }, { bold: true }),
-      ...[0, 1, 2].map(i => cell(sumBy(book.rows, i), { width: width(3 + i) }, { alignment: C }, { bold: true })),
+      cell(sum(book.rows) ? String(sum(book.rows)) : '', { width: width(2) }, { alignment: C }, { bold: true, ...thin(sum(book.rows)) }),
+      ...[0, 1, 2].map(i => cell(sumBy(book.rows, i), { width: width(3 + i) }, { alignment: C }, { bold: true, ...thin(sumBy(book.rows, i)) })),
       ...[6, 7, 8, 9].map(i => cell('', { width: width(i) }))] });
     const table = rows => new D.Table({ columnWidths: COLS, layout: D.TableLayoutType.FIXED, alignment: C,
       width: { size: COLS.reduce((a, b) => a + b), type: D.WidthType.DXA }, rows });
@@ -248,7 +250,7 @@
     const scale = PT / 20, cw = COLS.map(v => v * scale), left = (W - cw.reduce((a, b) => a + b)) / 2;
     const xs = [left]; cw.forEach(w => xs.push(xs.at(-1) + w));
     let y = 38 * PT;
-    TITLE.forEach(t => { y = text(x, t, left, y, W - 2 * left, 16, { bold: true, align: 'center' }); });
+    TITLE(book).forEach(t => { y = text(x, t, left, y, W - 2 * left, 16, { bold: true, align: 'center' }); });
     y = text(x, periodLine(book.period), left, y, W - 2 * left, 16, { align: 'center' });
     y = text(x, who(book.profile).join('  '), left, y, W - 2 * left, 15, { align: 'center' }) + 5 * PT;
     x.lineWidth = 0.6 * PT; x.strokeStyle = '#000';
@@ -260,6 +262,7 @@
       x.strokeRect(xs[i], y0, w, h);
       if (t) text(x, t, xs[i] + pad, y0 + (top ? 2 * PT : (h - height(t, i, pt, span) + 4 * PT) / 2), w - 2 * pad, pt, o);
     };
+    const num = (i, y0, h, t, o = {}) => box(i, y0, h, t, { align: 'center', ...o, ...(String(t).length > 3 ? { pt: 11 } : {}) });
     const tick = (i, y0, h) => {
       const cx = (xs[i] + xs[i + 1]) / 2, cy = y0 + h / 2, s = 4 * PT;
       x.save(); x.lineWidth = 1.3 * PT; x.beginPath(); x.moveTo(cx - s, cy); x.lineTo(cx - s / 4, cy + s * 0.8); x.lineTo(cx + s, cy - s); x.stroke(); x.restore();
@@ -274,19 +277,23 @@
     box(6, y, hh - h2, 'หลักฐานที่แนบประกอบ', { ...mid, span: 2 }); box(6, y + hh - h2, h2, 'มี', mid); box(7, y + hh - h2, h2, 'ไม่มี', mid);
     box(8, y, hh, 'หลักฐานที่ไม่มี', mid); box(9, y, hh, 'หมายเหตุ', mid);
     y += hh;
+    // ลดขนาดชื่อตัวชี้วัดเมื่อตารางยาวเกินหน้า
+    const rowH = (r, pt) => Math.max(20 * PT, height(`${r.kpi.code} ${r.kpi.name}`, 0, pt), height(r.missing || '', 8, 11));
+    const room = H - 48 * PT - (last ? 150 * PT : 0) - y;
+    const np = [14, 13, 12, 11, 10].find(pt => parts.reduce((s, n) => s + 20 * PT + partRows(book, n).reduce((a, r) => a + rowH(r, pt), 0), 0) <= room) || 10;
     for (const n of parts) {
-      const P = PARTS[n], rows = partRows(book, n), fill = '#C6D9F1', y0 = y, b = { fill, bold: true, align: 'center' };
-      const hs = [20 * PT, ...rows.map(r => Math.max(20 * PT, height(`${r.kpi.code} ${r.kpi.name}`, 0, 14), height(r.missing || '', 8, 11)))];
+      const P = book.set.parts[n], rows = partRows(book, n), fill = '#C6D9F1', y0 = y, b = { fill, bold: true, align: 'center' };
+      const hs = [20 * PT, ...rows.map(r => rowH(r, np))];
       const need = height(P.remark, 9, 11), have = hs.reduce((a, v) => a + v);
       if (need > have) hs[hs.length - 1] += need - have;
-      box(0, y, hs[0], P.title, { fill, bold: true }); box(1, y, hs[0], String(P.full), b); box(2, y, hs[0], sum(rows) ? String(sum(rows)) : '', b);
-      for (let i = 3; i < 9; i++) box(i, y, hs[0], i < 6 ? sumBy(rows, i - 3) : '', b);
+      box(0, y, hs[0], P.title, { fill, bold: true }); box(1, y, hs[0], String(P.full), b); num(2, y, hs[0], sum(rows) ? String(sum(rows)) : '', b);
+      for (let i = 3; i < 9; i++) num(i, y, hs[0], i < 6 ? sumBy(rows, i - 3) : '', b);
       for (let i = 0; i < 3; i++) if (!sumBy(rows, i)) blank(3 + i, y, hs[0], `ผู้ประเมิน ${i + 1} รวมส่วนที่ ${n}`);
       y += hs[0];
       rows.forEach((r, k) => {
         const h = hs[k + 1];
-        box(0, y, h, `${r.kpi.code} ${r.kpi.name}`); box(1, y, h, '5', { align: 'center' }); box(2, y, h, score(r.level), { align: 'center' });
-        for (let i = 3; i < 8; i++) box(i, y, h, i < 6 ? score(r.review[i - 3]) : '', { align: 'center' });
+        box(0, y, h, `${r.kpi.code} ${r.kpi.name}`, { pt: np }); box(1, y, h, '5', { align: 'center' }); num(2, y, h, score(r.level));
+        for (let i = 3; i < 8; i++) num(i, y, h, i < 6 ? score(r.review[i - 3]) : '');
         for (let i = 0; i < 3; i++) if (!r.review[i]) blank(3 + i, y, h, `ผู้ประเมิน ${i + 1} ข้อ ${r.kpi.code}`);
         tick(r.have ? 6 : 7, y, h);
         box(8, y, h, r.missing || '', { pt: 11 });
@@ -296,8 +303,8 @@
     }
     if (last) {
       const h = 30 * PT, b = { bold: true, align: 'center' };
-      box(0, y, h, 'รวมคะแนน', b); box(1, y, h, '80', b); box(2, y, h, sum(book.rows) ? String(sum(book.rows)) : '', b);
-      for (let i = 3; i < 10; i++) box(i, y, h, i < 6 ? sumBy(book.rows, i - 3) : '', b);
+      box(0, y, h, 'รวมคะแนน', b); box(1, y, h, '80', b); num(2, y, h, sum(book.rows) ? String(sum(book.rows)) : '', b);
+      for (let i = 3; i < 10; i++) num(i, y, h, i < 6 ? sumBy(book.rows, i - 3) : '', b);
       for (let i = 0; i < 3; i++) if (!sumBy(book.rows, i)) blank(3 + i, y, h, `ผู้ประเมิน ${i + 1} รวมคะแนน`);
       y = text(x, 'หมายเหตุ  ให้ผู้ประเมินลงลายมือชื่อกำกับใต้คะแนนรวม', left, y + h + 10 * PT, W, 14) + 28 * PT;
       const sw = 330 * PT, sx = W - left - sw;
@@ -422,10 +429,11 @@
     return new Blob(parts, { type: 'application/pdf' });
   }
 
-  /* ---------- Excel: กรอกลงแบบ มทร.พม. 2/1-7 ต้นฉบับ ---------- */
+  /* ---------- Excel: กรอกลงแบบ มทร.พม. ต้นฉบับของแต่ละสถานภาพ ---------- */
   async function excel(book) {
     const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', PATH = 'xl/worksheets/sheet1.xml';
-    const zip = await JSZip.loadAsync(FORM.xlsx, { base64: true });
+    const form = book.head ? FORM_HEAD : FORM;
+    const zip = await JSZip.loadAsync(form.xlsx, { base64: true });
     const doc = new DOMParser().parseFromString(await zip.file(PATH).async('string'), 'application/xml');
     const cells = new Map([...doc.getElementsByTagNameNS(NS, 'c')].map(c => [c.getAttribute('r'), c]));
     const el = (tag, t) => { const e = doc.createElementNS(NS, tag); if (t != null) e.textContent = t; return e; };
@@ -446,15 +454,29 @@
       if (z > a) { const m = el('mergeCell'); m.setAttribute('ref', `${col}${a}:${col}${z}`); merges.append(m); }
     };
     const { profile: p, form: f, rows } = book, [y, r] = book.period.split('-').map(Number), on = n => (r === n ? '☑' : '☐');
-    put('B3', `${on(1)}  รอบที่ 1 (1 ตุลาคม ${y - 1} ถึง 31 มีนาคม ${y})`); put('E3', `${on(2)}  รอบที่ 2 (1 เมษายน ${y} ถึง 30 กันยายน ${y})`);
-    put('B4', p.name); put('E4', p.position); put('L4', `สาขาวิชา${p.major}${p.area ? ` พื้นที่${p.area}` : ''} ${p.faculty}`);
-    put('B5', f.evName); put('E5', f.evPos); put('L5', f.evAff);
-    const used = new Map(rows.map(x => [x.kpi.code, x])), full = new Map([...doc.getElementsByTagNameNS(NS, 'row')].map(e => [+e.getAttribute('r'), e]));
-    for (const [code, area] of Object.entries(FORM.rows)) {
+    const aff = `สาขาวิชา${p.major}${p.area ? ` พื้นที่${p.area}` : ''} ${p.faculty}`;
+    if (book.head) {
+      put('A2', `ข้อตกลงการประเมินผลสัมฤทธิ์ของงานของ ${p.faculty || '........................................................'} มหาวิทยาลัยเทคโนโลยีราชมงคลรัตนโกสินทร์  (องค์ประกอบที่ 1 ผลสัมฤทธิ์ของงาน 80%)`);
+      put('B5', `${on(1)}  รอบที่ 1 (1 ตุลาคม ${y - 1} ถึง 31 มีนาคม ${y})`); put('F5', `${on(2)}  รอบที่ 2 (1 เมษายน ${y} ถึง 30 กันยายน ${y})`);
+      put('B7', p.name); put('E7', p.position); put('K7', aff);
+      put('B8', f.evName); put('E8', [f.evPos, f.evAff].filter(Boolean).join(' '));
+    } else {
+      put('B3', `${on(1)}  รอบที่ 1 (1 ตุลาคม ${y - 1} ถึง 31 มีนาคม ${y})`); put('E3', `${on(2)}  รอบที่ 2 (1 เมษายน ${y} ถึง 30 กันยายน ${y})`);
+      put('B4', p.name); put('E4', p.position); put('L4', aff);
+      put('B5', f.evName); put('E5', f.evPos); put('L5', f.evAff);
+    }
+    const used = new Map(rows.map(x => [x.id, x])), full = new Map([...doc.getElementsByTagNameNS(NS, 'row')].map(e => [+e.getAttribute('r'), e]));
+    // ช่องข้อ 2.2.1-2.2.4 ของหัวหน้าสาขา: ข้อที่เลือกจากตำแหน่งวิชาการตามลำดับ
+    if (book.head) rows.filter(x => x.id[0] === '2').forEach((x, i) => used.set('S' + (i + 1), x));
+    for (const [code, area] of Object.entries(form.rows)) {
       const [a, z, t, unit] = area;
       const x = used.get(code);
       if (!x) { put('B' + a, '-'); continue; }
       if (x.target) put('D' + t, unit ? `${unit} ${x.target}` : x.target);
+      if (code[0] === 'S') {
+        block('A', area, `${x.kpi.code} ${x.kpi.name}`);
+        block('C', area, Object.entries(x.kpi.levels).map(([l, t]) => `ค่าระดับ ${l} = ${t}`).join('\n'));
+      }
       if (x.topic) put('C' + a, x.topic);
       if (x.level) put('L' + a, x.level);
       if (x.base) block('E', area, x.base);
@@ -465,17 +487,35 @@
       if (list.length) block('M', area, list.join('\n'));
       // ขยายแถวเมื่อข้อความยาวกว่าที่ช่องเดิมรับได้ (12 pt)
       const lines = (s, w) => (s || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil([...l.replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/g, '')].length / w)), 0);
-      const need = Math.max(lines(x.base, 17), lines(x.result, 12), lines(list.join('\n'), 28)) * 17 / (z - a + 1);
+      const need = Math.max(code[0] === 'S' ? Math.max(lines(`${x.kpi.code} ${x.kpi.name}`, 45), lines(cells.get('C' + a).textContent, 44)) : 0, lines(x.base, 17), lines(x.result, 12), lines(list.join('\n'), 28)) * 17 / (z - a + 1);
       if (need > 22.5) for (let q = a; q <= z; q++) full.get(q).setAttribute('ht', Math.min(need, 400).toFixed(1));
     }
     merges.setAttribute('count', merges.children.length);
     const total = sum(rows);
-    put('L612', total / 16, 'SUM(L19:L611)/16'); put('L613', total, 'L612*80/5');
     const day = d => (d ? thaiDate(d) : '');
+    if (book.head) {
+      put('L400', total / 16, 'SUM(L18:L399)/16'); put('M401', total, 'L400*80/5');
+      const dots = '........................................................', sign = (who, role) => `ลายมือชื่อ ${dots} ${who ? `(${who}) ` : ''}(${role})`;
+      for (const [n, d] of [[410, f.agreed], [418, f.signed]]) {
+        if (f.evName) put('A' + n, sign(f.evName, 'ผู้ประเมิน'));
+        if (p.name) put('F' + n, sign(p.name, 'ผู้รับการประเมิน'));
+        if (d) { put('A' + (n + 1), `วันที่ ${day(d)}`); put('F' + (n + 1), `วันที่ ${day(d)}`); }
+      }
+      // ความเห็นยาวได้หลายบรรทัด จึงรวมช่องตลอดความกว้างตาราง
+      for (const [n, label, v] of [[413, '๑)  จุดเด่น  และ/หรือ สิ่งที่ควรปรับปรุงแก้ไข', f.good], [415, '๒)  ข้อเสนอแนะเกี่ยวกับวิธีส่งเสริมและพัฒนา', f.grow]]) if (v) {
+        put('A' + n, `${label}  ${v}`); put('A' + (n + 1), ''); cells.get('A' + n).setAttribute('s', form.note);
+        const m = el('mergeCell'); m.setAttribute('ref', `A${n}:M${n + 1}`); merges.append(m);
+        const tall = Math.max(24, Math.ceil(`${label}  ${v}`.length / 150) * 20 / 2);
+        for (const q of [n, n + 1]) { full.get(q).setAttribute('ht', tall.toFixed(1)); full.get(q).setAttribute('customHeight', '1'); }
+      }
+      merges.setAttribute('count', merges.children.length);
+    } else {
+    put('L612', total / 16, 'SUM(L19:L611)/16'); put('L613', total, 'L612*80/5');
     for (const [n, d] of [[619, f.agreed], [630, f.signed]]) {
       put('B' + n, f.evName); put('K' + n, p.name); put('B' + (n + 1), day(d)); put('K' + (n + 1), day(d));
     }
     put('C623', f.good); put('C625', f.grow);
+    }
     zip.file(PATH, new XMLSerializer().serializeToString(doc));
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
