@@ -235,3 +235,7 @@ label.f input:focus, label.f textarea:focus, label.f select:focus, .search:focus
 .round td:nth-child(n+2), .round th:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .copy { display: grid; gap: 6px; }
 .copy input { width: 100%; min-width: 0; user-select: all; -webkit-user-select: all; }
+a.btn { display: flex; justify-content: center; align-items: center; text-decoration: none; }
+.welcome summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; }
+.note summary { cursor: pointer; min-height: 44px; align-content: center; }
+.welcome .copy { margin-top: 8px; }

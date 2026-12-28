@@ -358,23 +358,54 @@
       said.textContent = ok ? 'คัดลอกแล้ว เปิด Chrome หรือ Safari แล้ววางในช่องที่อยู่เว็บ' : 'คัดลอกไม่สำเร็จ ให้กดค้างที่ลิงก์ด้านบนแล้วเลือก "คัดลอก" หรือพิมพ์ตามในช่องที่อยู่เว็บ';
     } }, 'คัดลอก'), said);
   };
+  // ปุ่มเปิดหน้าสร้างคีย์: บน Android สั่งเปิดด้วย Chrome โดยตรง เครื่องอื่นเปิดแท็บใหม่
+  const KEY_URL = 'https://aistudio.google.com/apikey';
+  const openKeyPage = () => /Android/.test(navigator.userAgent)
+    ? [h('a.btn.main', { href: `intent://aistudio.google.com/apikey#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(KEY_URL)};end` }, 'เปิดหน้าสร้างคีย์ใน Chrome'),
+      h('a', { href: KEY_URL, target: '_blank', rel: 'noopener' }, 'กดปุ่มแล้วไม่ไป แตะที่นี่')]
+    : h('a.btn.main', { href: KEY_URL, target: '_blank', rel: 'noopener' }, 'เปิดหน้าสร้างคีย์');
   const openOutside = () => h('div.note', null,
     h('p', null, h('b', null, embedded ? 'ตอนนี้เปิดอยู่ในแอปอื่น จะลงชื่อเข้า Google ไม่ได้' : 'ถ้าลงชื่อเข้า Google แล้วขึ้น "มีข้อผิดพลาด"')),
     h('p', null, 'ให้เปิดแอป Chrome หรือ Safari โดยตรง (ไม่ใช่เปิดจากใน LINE หรือแอปอื่น) แล้ววางลิงก์'),
-    copy('https://aistudio.google.com/apikey', 'ลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'ลิงก์แอปนี้'));
+    h('details', { open: embedded }, h('summary', null, 'คัดลอกลิงก์'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'ลิงก์แอปนี้')));
+  // การ์ดเชื่อม AI ตอนเปิดแอป: ข้ามได้ และหายเมื่อเชื่อมแล้ว
+  const SKIP = 'acadeva-ai-skip';
+  const skipped = () => { try { return !!localStorage.getItem(SKIP); } catch { return false; } };
+  const aiWelcome = () => AI.kind === 'none' && !inClaude && !skipped() && h('section.card.welcome', null,
+    title('sparkles', 'เชื่อม AI ช่วยเลือกตัวชี้วัด (ไม่บังคับ)', 'c3'),
+    h('p', null, h('b', null, '1) '), 'เปิดหน้าสร้างคีย์ กด "Create API key" แล้วคัดลอก'),
+    openKeyPage(), h('details', null, h('summary', null, 'เปิดไม่ได้? คัดลอกลิงก์ไปวางใน Chrome'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์')),
+    h('p', null, h('b', null, '2) '), 'กลับมาที่นี่ แล้วกดปุ่มนี้'),
+    h('button.btn.main', { onclick: e => busy(e.currentTarget, 'กำลังทดสอบคีย์', async () => {
+      let k = '';
+      try { k = AI.cleanKey(await navigator.clipboard.readText()); } catch { /* ไปวางเองในหน้าเชื่อม */ }
+      if (!k) { aiSettings(); toast('วางอัตโนมัติไม่ได้ ให้กดค้างที่ช่องแล้วเลือก "วาง"'); return; }
+      try { await AI.test(k); }
+      catch (err) { if (err.status !== 429) { aiSettings(); toast(err.message); return; } }
+      AI.setKey(k); render(); toast('เชื่อม Gemini แล้ว');
+    }) }, 'วางคีย์และเชื่อม'),
+    h('button.link', { onclick: () => { try { localStorage.setItem(SKIP, '1'); } catch { /* ปิดเฉพาะครั้งนี้ */ } render(); } }, 'ข้าม ไม่ใช้ AI ตอนนี้'));
+
   function aiSettings() {
     const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, value: AI.getKey(), placeholder: 'วาง API key ที่นี่' });
     const bad = h('p.warn', { role: 'alert', hidden: true });
     const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
     const close = sheet('dlg', 'เชื่อม Gemini ของคุณ', [
       h('p', null, 'ไม่เชื่อมก็ใช้แอปได้ครบ โดยเลือกตัวชี้วัดเอง Gemini แค่ช่วยเสนอข้อให้'),
+      openKeyPage(),
       h('ol', null,
-        h('li', null, 'เปิด ', link('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'), ' ด้วย Chrome หรือ Safari'),
+        h('li', null, 'กดปุ่มด้านบน หรือเปิด ', link('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'), ' ด้วย Chrome หรือ Safari'),
         h('li', null, 'เข้าด้วยบัญชี Google แล้วกดยอมรับข้อตกลง'),
         h('li', null, 'กด "Create API key" (สร้างคีย์) แล้วกดปุ่มคัดลอก'),
         h('li', null, 'กลับมาที่หน้านี้ วางในช่องด้านล่าง แล้วกด "บันทึกและทดสอบ"')),
       h('div.note', null, h('p', null, 'ถ้าเข้าด้วยอีเมลมหาวิทยาลัยแล้วขึ้นว่าไม่มีสิทธิ์ ให้ใช้ Gmail ส่วนตัวสร้างคีย์แทนได้ (การเข้าแอปกับคีย์ Gemini เป็นคนละบัญชีได้) หรือแจ้งผู้ดูแลระบบของมหาวิทยาลัยให้เปิด Google AI Studio')),
       openOutside(),
+      h('button.btn', { onclick: async () => {
+        let v = '';
+        try { v = AI.cleanKey(await navigator.clipboard.readText()); } catch { /* เบราว์เซอร์ไม่ให้อ่านคลิปบอร์ด */ }
+        bad.hidden = !!v; bad.textContent = v ? '' : 'วางอัตโนมัติไม่ได้ ให้กดค้างที่ช่อง Gemini API key ด้านล่างแล้วเลือก "วาง"';
+        if (v) { input.value = v; toast('วางคีย์แล้ว กด "บันทึกและทดสอบ"'); } else input.focus();
+      } }, 'วางคีย์ที่คัดลอกมา'),
       h('label.f', null, 'Gemini API key', input, h('small', null, 'เก็บในเครื่องนี้เท่านั้น อย่าใช้บนเครื่องสาธารณะ และอย่าส่งคีย์ให้ผู้อื่น')),
       bad,
       h('p.muted', null, 'รูปและเอกสารที่ให้ AI อ่านจะถูกส่งไปที่ Google แพ็กเกจฟรีอาจมีเจ้าหน้าที่ของ Google อ่านและนำไปพัฒนาบริการ จึงไม่ควรส่งเอกสารลับหรือข้อมูลส่วนบุคคลของนักศึกษา'),
@@ -647,6 +678,7 @@
     const gap = n => Array.from({ length: PARTS[n].count - codes[n - 1].length }, () => h('button.bar.none', { 'aria-label': `เลือกตัวชี้วัดส่วนที่ ${n}`, onclick: () => addKpi(n) }, h('span.num'), h('span.track'), h('span.dot'), h('span.code', null, '+')));
     const stat = (ic, n, t, on) => h('button.stat', { onclick: on }, icon(ic), h('b', null, String(n)), h('span', null, t));
     return [
+      aiWelcome(),
       h('section.hero', null, banner(),
         h('div.hero-top', null, h('div', null, h('p', null, 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
           h('p.when', null, icon('calendar-days'), days < 0 ? 'รอบนี้สิ้นสุดแล้ว' : days === 0 ? 'รอบนี้สิ้นสุดวันนี้' : `เหลือ ${days} วันในรอบนี้`)),
