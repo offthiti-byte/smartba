@@ -14,9 +14,11 @@
   // พื้นที่ของคณะ และสาขาวิชาในแต่ละพื้นที่
   const AREAS = {
     'ศาลายา': ['การบัญชี', 'การตลาด', 'เทคโนโลยีสารสนเทศทางธุรกิจ', 'การจัดการ', 'การบริหารธุรกิจระหว่างประเทศ'],
-    'บพิตรพิมุข จักรวรรดิ': ['การบัญชี', 'การตลาด', 'การจัดการ', 'เทคโนโลยีสารสนเทศทางธุรกิจ', 'ภาษาอังกฤษธุรกิจ', 'บริหารธุรกิจ'],
+    'บพิตรพิมุข จักรวรรดิ': ['การบัญชี', 'การตลาด', 'การจัดการ', 'เทคโนโลยีสารสนเทศทางธุรกิจ', 'ภาษาอังกฤษธุรกิจ', 'บริหารธุรกิจ (หลักสูตรภาษาจีน)'],
     'วังไกลกังวล': ['การบัญชี', 'การตลาด', 'การจัดการ', 'เทคโนโลยีสารสนเทศทางธุรกิจ', 'ภาษาอังกฤษธุรกิจ'],
   };
+  // ชื่อสาขาที่เคยใช้ -> ชื่อปัจจุบัน ข้อมูลเดิมเปลี่ยนตามเองโดยไม่ต้องเลือกใหม่
+  const current = m => m === 'บริหารธุรกิจ' ? 'บริหารธุรกิจ (หลักสูตรภาษาจีน)' : m;
   const DEPTS = [...new Set(Object.values(AREAS).flat())];
   const inArea = (area, major) => !!AREAS[area]?.includes(major);
   const NONE = 'ยังไม่จัดหมวด';
@@ -75,5 +77,5 @@
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  window.Edpex = { rows, workbook, pack, groups, squash, MAP, NONE, AREAS, DEPTS, inArea };
+  window.Edpex = { rows, workbook, pack, groups, squash, MAP, NONE, AREAS, DEPTS, inArea, current };
 })();

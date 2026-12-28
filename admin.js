@@ -1,6 +1,6 @@
 // รวมไฟล์ EdPEx ของอาจารย์หลายท่าน ทำงานในเครื่องผู้ดูแลเท่านั้น
 (function () {
-  const { squash, groups, pack, MAP, NONE, AREAS, DEPTS } = window.Edpex;
+  const { squash, groups, pack, MAP, NONE, AREAS, DEPTS, current } = window.Edpex;
   const $ = id => document.getElementById(id);
   const h = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -66,7 +66,7 @@
     return [...map.entries()].map(([key, list]) => {
       const codes = uniq(list.flatMap(r => r['ตัวชี้วัด'].split(',').map(s => s.trim()))), amounts = uniq(list.map(r => num(r['จำนวนเงิน (บาท)'])));
       return {
-        key, year: Math.min(...list.map(fiscalYear).filter(Boolean), 9999) % 9999, people: uniq(list.map(r => r['ชื่อ-นามสกุล'])), majors: uniq(list.map(r => r['สาขาวิชา'])), areas: uniq(list.map(r => r['พื้นที่'])),
+        key, year: Math.min(...list.map(fiscalYear).filter(Boolean), 9999) % 9999, people: uniq(list.map(r => r['ชื่อ-นามสกุล'])), majors: uniq(list.map(r => current(r['สาขาวิชา']))), areas: uniq(list.map(r => r['พื้นที่'])),
         title: list[0]['ชื่อกิจกรรมหรือผลงาน'], date: isoDate(list[0]['วันที่']), codes, groups: groups(codes),
         amount: Math.max(0, ...amounts), differ: amounts.length > 1, ref: uniq(list.map(r => r['เลขอ้างอิง'])).join(', '), impact: uniq(list.map(r => r['ผลที่เกิดขึ้น'])).join(' / '),
       };

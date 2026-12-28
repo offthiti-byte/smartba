@@ -50,7 +50,7 @@
   /* ---------- ข้อมูล ---------- */
   let store, tab = 'home', docs = {}, suggestions = {};
   let period = currentPeriod();
-  const profile = () => docs.profile || {};
+  const profile = () => { const p = docs.profile || {}; return p.major && Edpex.current(p.major) !== p.major ? { ...p, major: Edpex.current(p.major) } : p; };
   const allEvs = () => Object.entries(docs).filter(([k]) => k.startsWith('ev-')).map(([id, d]) => ({ id, ...d })).sort((a, b) => a.at - b.at);
   const evs = () => allEvs().filter(e => !e.trashed);
   const KEEP_DAYS = 30;                // วันที่เก็บในถังขยะก่อนลบจริง
