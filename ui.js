@@ -168,7 +168,7 @@
   async function wipeDevice() {
     for (const e of allEvs()) for (const f of e.files) await store.delFile(f.id).catch(() => {});
     for (const id of Object.keys(docs)) await store.delDoc(id);
-    docs = {}; suggestions = {}; Drive.forget(); AI.setKey(''); localStorage.removeItem(SAFE); clearTimeout(syncTimer); dirty = false; tab = 'home';
+    docs = {}; suggestions = {}; talk = []; draft = ''; Drive.forget(); AI.setKey(''); localStorage.removeItem(SAFE); clearTimeout(syncTimer); dirty = false; tab = 'home';
   }
 
   /* ---------- กล่องโต้ตอบ ---------- */
@@ -537,8 +537,56 @@
       }),
       later.length > 0 && h('section.group', null, h('h3.part-h', null, icon('triangle-alert'), `หลักฐานที่ยังไม่เลือกตัวชี้วัด ${later.length} รายการ`),
         h('button.opt', { onclick: () => { close(); goTab('ev'); } }, h('b', null, 'ไปเลือกตัวชี้วัด'))),
+      h('button.btn', { onclick: () => { close(); goTab('ask'); } }, icon('message-circle'), 'ปรึกษา: ทำอย่างไรให้คะแนนเพิ่ม'),
     ], null, { full: true });
   }
+
+  /* ---------- คำแนะนำเพิ่มคะแนน ---------- */
+  // ข้อที่ยังเพิ่มระดับได้ และข้อที่ยังไม่ได้เลือกในส่วนที่ยังไม่ครบ
+  function chances() {
+    const s = sel(), out = [];
+    const next = (c, lv) => Object.keys(kpi(c).levels).map(Number).sort((a, b) => a - b).find(n => n > lv);
+    for (const p of [1, 2, 3, 4]) {
+      const have = inPart(p, s);
+      for (const c of have) {
+        const lv = s[c].level || 0, to = next(c, lv), got = evOf(c).length > 0 || s[c].have === 'yes';
+        if (to) out.push({ code: c, lv, to, got });
+      }
+      if (have.length < PARTS[p].count) for (const k of KPIS.filter(k => k.part === p && !s[k.code] && !blocked(k.code, s)).slice(0, 3))
+        out.push({ code: k.code, lv: 0, to: Math.max(...Object.keys(k.levels).map(Number)), got: false, fresh: true });
+    }
+    return out;
+  }
+  let talk = [], draft = '', thinking = false;
+  const daysLeft = () => Math.max(0, Math.ceil((periodEnd(period) - new Date().setHours(0, 0, 0, 0)) / 864e5));
+  const state = c => c.fresh ? 'ยังไม่ได้เลือกข้อนี้' : c.lv ? `ตอนนี้ระดับ ${c.lv}` : c.got ? 'มีหลักฐานแล้ว ยังไม่ให้คะแนน' : 'ยังไม่มีหลักฐานและคะแนน';
+  const tips = () => [...chances()].sort((a, b) => !!a.fresh - !!b.fresh || b.got - a.got || b.lv - a.lv);
+  // คำตอบตามเกณฑ์ ใช้เมื่อยังไม่ได้เชื่อม AI หรือ AI ตอบไม่ได้
+  const byRule = () => tips().slice(0, 5).map((c, i) => `${i + 1}) ข้อ ${c.code} ${kpi(c.code).name}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]}\nหลักฐาน: ${kpi(c.code).need}`).join('\n\n') || 'ทุกข้อที่เลือกอยู่ระดับสูงสุดแล้ว';
+  async function consult(q) {
+    q = q.trim();
+    if (!q || thinking) return;
+    talk.push({ me: true, text: q }); draft = ''; thinking = true; render(); scrollTo(0, document.body.scrollHeight);
+    let text;
+    if (AI.kind === 'none') text = `ยังไม่ได้เชื่อม AI จึงตอบตามเกณฑ์ได้เฉพาะสิ่งที่ควรทำก่อน\n\n${byRule()}`;
+    else try { text = await AI.chat(talk, tips().map(c => `${c.code} | ${kpi(c.code).name} | ${state(c)} | ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]} | ${kpi(c.code).need}`), daysLeft()); }
+    catch (e) { text = `${e.message}\n\nระหว่างนี้ดูคำแนะนำตามเกณฑ์ได้\n\n${byRule()}`; }
+    talk.push({ text }); thinking = false;
+    if (tab === 'ask') { render(); document.querySelector('main .msg:last-of-type')?.scrollIntoView({ block: 'start' }); }
+  }
+  function viewAsk() {
+    const input = h('textarea', { rows: 2, placeholder: 'พิมพ์คำถาม', 'aria-label': 'คำถามถึง AI', oninput: e => { draft = e.target.value; } });
+    input.value = draft;
+    return [
+      h('div.card', null, title('message-circle', 'ปรึกษา', 'c3'), h('p.muted', null, `ถามได้ว่าควรทำอะไรเพิ่มให้คะแนนสูงขึ้น เหลือ ${daysLeft()} วันในรอบนี้`),
+        h('div.note', null, h('p', null, 'เป็นคำแนะนำล่วงหน้า ไม่ใช่คะแนนจริง แอปไม่ปรับคะแนนให้ อย่าพิมพ์ข้อมูลส่วนบุคคลของผู้อื่น'))),
+      AI.kind === 'none' && !inClaude && h('button.link', { onclick: aiSettings }, 'เชื่อม AI เพื่อถามได้ทุกเรื่อง (ตอนนี้ตอบตามเกณฑ์)'),
+      h('div.pick', null, ['ควรทำอะไรก่อนให้คะแนนเพิ่ม', 'ข้อไหนเพิ่มคะแนนได้ง่ายที่สุด', 'ต้องเก็บหลักฐานอะไรเพิ่ม'].map(q => h('button.opt', { disabled: thinking, onclick: () => consult(q) }, h('b', null, q)))),
+      h('div.chat', { 'aria-live': 'polite' }, talk.map(m => h(m.me ? 'div.msg.me' : 'div.msg.ai', null, m.text)), thinking && h('p.muted', { role: 'status' }, 'กำลังคิดคำตอบ')),
+      h('div.askbar', null, input, h('button.btn.main', { disabled: thinking, onclick: () => consult(input.value) }, 'ส่ง')),
+    ];
+  }
+  const adviceButton = () => h('button.btn', { onclick: () => goTab('ask') }, icon('message-circle'), 'ปรึกษา: ทำอย่างไรให้คะแนนเพิ่ม');
 
   /* ---------- หน้าภาพรวม ---------- */
   const goTab = t => { tab = t; render(); scrollTo(0, 0); };
@@ -558,6 +606,7 @@
         h('p.key', null, 'ความสูงคือระดับ 1 ถึง 5 จุดทึบคือมีหลักฐานแล้ว แตะแท่งเพื่อแก้ไข')),
       h('div.stats', null, stat('folder-open', all.length, 'หลักฐานรอบนี้', () => goTab('ev')), stat('circle-check', `${done}/16`, 'ข้อที่มีหลักฐาน', () => goTab('kpi')), stat('triangle-alert', gaps.length, 'จุดที่ยังขาด', checkup)),
       h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดตัวชี้วัดส่วนไหน'),
+      adviceButton(),
       h('div.row.fill', null, h('button.btn', { onclick: () => chooseFiles({ camera: true }, addFiles) }, icon('camera'), 'ถ่ายรูป'),
         h('button.btn', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF')),
       pics.length > 0 && h('section.group', null, h('div.row.between', null, h('h2', null, 'หลักฐานล่าสุด'), h('button.link', { onclick: () => goTab('ev') }, 'ดูทั้งหมด')),
@@ -860,7 +909,7 @@
     $('tabs').hidden = !!gate;
     if (gate) { $('main').replaceChildren(gate); return; }
     for (const b of $('tabs').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-    $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, out: viewOut }[tab]()].flat(9).filter(Boolean));
+    $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, ask: viewAsk, out: viewOut }[tab]()].flat(9).filter(Boolean));
     scrollTo(0, y);
   }
   function fillPeriods() {

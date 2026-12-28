@@ -213,3 +213,11 @@ main > .card:nth-of-type(4n+4) { border-top-color: var(--c4); }
 .check input { accent-color: var(--pick); }
 label.f input:focus, label.f textarea:focus, label.f select:focus, .search:focus { border-color: var(--pick); outline-color: var(--pick); }
 @media (min-width: 700px) { .tabs [aria-current] { border-bottom-color: var(--pick); } .hero { margin-top: 0; } }
+
+/* หน้าปรึกษา */
+.tabs button:nth-child(4) .ic { color: var(--pick); } .tabs button:nth-child(5) .ic { color: var(--c4); }
+.chat { display: grid; gap: 8px; }
+.msg { padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; max-width: 90%; }
+.msg.me { justify-self: end; background: var(--brand); color: #fff; }
+.msg.ai { justify-self: start; background: var(--card); border: 1px solid var(--line); }
+.askbar { display: flex; gap: 8px; } .askbar textarea { flex: 1; min-width: 0; }
