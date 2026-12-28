@@ -345,6 +345,16 @@
         h('b', null, `${x.code} ${kpi(x.code).name}`), x.reason && h('small', null, x.reason), why && h('small', null, `หมายเหตุ: ${why}`));
     }));
   }
+  // เบราว์เซอร์ที่ซ้อนในแอปอื่น (LINE, Facebook ฯลฯ) มักลงชื่อเข้า Google ไม่ได้
+  const embedded = /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent);
+  const copy = (url, label) => h('button.btn', { onclick: async () => {
+    try { await navigator.clipboard.writeText(url); toast('คัดลอกแล้ว เปิด Chrome หรือ Safari แล้ววางในช่องที่อยู่เว็บ'); }
+    catch { prompt('กดค้างเพื่อคัดลอกลิงก์นี้', url); }
+  } }, label);
+  const openOutside = () => h('div.note', null,
+    h('p', null, h('b', null, embedded ? 'ตอนนี้เปิดอยู่ในแอปอื่น จะลงชื่อเข้า Google ไม่ได้' : 'ถ้าลงชื่อเข้า Google แล้วขึ้น "มีข้อผิดพลาด"')),
+    h('p', null, 'ให้เปิดแอป Chrome หรือ Safari โดยตรง (ไม่ใช่เปิดจากใน LINE หรือแอปอื่น) แล้ววางลิงก์'),
+    copy('https://aistudio.google.com/apikey', 'คัดลอกลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'คัดลอกลิงก์แอปนี้'));
   function aiSettings() {
     const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, value: AI.getKey(), placeholder: 'วาง API key ที่นี่' });
     const bad = h('p.warn', { role: 'alert', hidden: true });
@@ -352,11 +362,12 @@
     const close = sheet('dlg', 'เชื่อม Gemini ของคุณ', [
       h('p', null, 'ไม่เชื่อมก็ใช้แอปได้ครบ โดยเลือกตัวชี้วัดเอง Gemini แค่ช่วยเสนอข้อให้'),
       h('ol', null,
-        h('li', null, 'เปิด ', link('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'), ' ด้วย Chrome หรือ Safari (ถ้าเปิดจากใน LINE ให้เลือก "เปิดในเบราว์เซอร์")'),
+        h('li', null, 'เปิด ', link('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'), ' ด้วย Chrome หรือ Safari'),
         h('li', null, 'เข้าด้วยบัญชี Google แล้วกดยอมรับข้อตกลง'),
         h('li', null, 'กด "Create API key" (สร้างคีย์) แล้วกดปุ่มคัดลอก'),
         h('li', null, 'กลับมาที่หน้านี้ วางในช่องด้านล่าง แล้วกด "บันทึกและทดสอบ"')),
       h('div.note', null, h('p', null, 'ถ้าเข้าด้วยอีเมลมหาวิทยาลัยแล้วขึ้นว่าไม่มีสิทธิ์ ให้ใช้ Gmail ส่วนตัวสร้างคีย์แทนได้ (การเข้าแอปกับคีย์ Gemini เป็นคนละบัญชีได้) หรือแจ้งผู้ดูแลระบบของมหาวิทยาลัยให้เปิด Google AI Studio')),
+      openOutside(),
       h('label.f', null, 'Gemini API key', input, h('small', null, 'เก็บในเครื่องนี้เท่านั้น อย่าใช้บนเครื่องสาธารณะ และอย่าส่งคีย์ให้ผู้อื่น')),
       bad,
       h('p.muted', null, 'รูปและเอกสารที่ให้ AI อ่านจะถูกส่งไปที่ Google แพ็กเกจฟรีอาจมีเจ้าหน้าที่ของ Google อ่านและนำไปพัฒนาบริการ จึงไม่ควรส่งเอกสารลับหรือข้อมูลส่วนบุคคลของนักศึกษา'),
@@ -940,6 +951,7 @@
     if (gate) { $('main').replaceChildren(gate); return; }
     for (const b of $('tabs').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
     $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, ask: viewAsk, stat: viewStat, out: viewOut }[tab]()].flat(9).filter(Boolean));
+    if (embedded) $('main').prepend(openOutside());
     scrollTo(0, y);
   }
   function fillPeriods() {
