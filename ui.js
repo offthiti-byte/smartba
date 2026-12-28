@@ -588,6 +588,36 @@
   }
   const adviceButton = () => h('button.btn', { onclick: () => goTab('ask') }, icon('message-circle'), 'ปรึกษา: ทำอย่างไรให้คะแนนเพิ่ม');
 
+  /* ---------- หน้าสถิติรายรอบ ---------- */
+  function rounds() {
+    const list = evs();
+    const all = new Set([currentPeriod(), ...Object.keys(docs).filter(k => k.startsWith('sel-')).map(k => k.slice(4)), ...list.flatMap(e => e.periods)]);
+    return [...all].sort((a, b) => step(b) - step(a)).map(p => {
+      const s = { '1.1.1': {}, '4.1': {}, ...(docs['sel-' + p]?.codes || {}) };
+      const ev = list.filter(e => e.periods.includes(p));
+      const rows = Object.keys(s).filter(kpi).sort((a, b) => order(a) - order(b)).map(c => ({ code: c, level: s[c].level || 0, n: ev.filter(e => e.kpis.includes(c)).length }));
+      return { p, rows, total: total(s), ev: ev.length, used: !!(docs['sel-' + p] || ev.length) };
+    }).filter(r => r.used);
+  }
+  function viewStat() {
+    const list = rounds();
+    if (!list.length) return [h('div.card', null, title('chart-column', 'สถิติรายรอบ', 'c3'), h('p.muted', null, 'ยังไม่มีข้อมูล เมื่อเลือกตัวชี้วัด ให้คะแนน หรือเก็บหลักฐาน รอบนั้นจะแสดงที่นี่'))];
+    return [
+      h('div.card', null, title('chart-column', 'คะแนนประเมินตนเองแต่ละรอบ', 'c3'),
+        h('div.trend', null, list.map(r => h('div', null, h('span', null, shortPeriod(r.p)), h('span', null, h('i', { style: `width:${r.total / 80 * 100}%` })), h('b', null, `${r.total}/80`)))),
+        h('p.muted', null, 'เป็นคะแนนที่คุณให้ตนเอง ไม่ใช่คะแนนจากผู้ประเมิน')),
+      list.map((r, i) => {
+        const before = list[i + 1], d = before && r.total - before.total;
+        return h('details.card.round', { open: i === 0 },
+          h('summary', null, h('b', null, shortPeriod(r.p)), h('span', null, `${r.total}/80${before ? (d ? ` (${d > 0 ? '+' : ''}${d})` : ' เท่าเดิม') : ''}`)),
+          h('p.muted', null, `เลือก ${r.rows.length} ตัวชี้วัด หลักฐาน ${r.ev} รายการ`),
+          h('table', null, h('thead', null, h('tr', null, h('th', null, 'ตัวชี้วัด'), h('th', null, 'ระดับ'), h('th', null, 'หลักฐาน'))),
+            h('tbody', null, r.rows.map(x => h('tr', null, h('td', null, `${x.code} ${kpi(x.code).name}`), h('td', null, x.level ? String(x.level) : '-'), h('td', null, String(x.n)))))),
+          h('button.btn', { onclick: () => { period = r.p; fillPeriods(); goTab('kpi'); } }, 'เปิดรอบนี้'));
+      }),
+    ];
+  }
+
   /* ---------- หน้าภาพรวม ---------- */
   const goTab = t => { tab = t; render(); scrollTo(0, 0); };
   function viewHome() {
@@ -909,11 +939,12 @@
     $('tabs').hidden = !!gate;
     if (gate) { $('main').replaceChildren(gate); return; }
     for (const b of $('tabs').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-    $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, ask: viewAsk, out: viewOut }[tab]()].flat(9).filter(Boolean));
+    $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, ask: viewAsk, stat: viewStat, out: viewOut }[tab]()].flat(9).filter(Boolean));
     scrollTo(0, y);
   }
   function fillPeriods() {
     const { y } = periodOf(currentPeriod()), set = new Set([period]);
+    for (const [k, d] of Object.entries(docs)) { if (k.startsWith('sel-')) set.add(k.slice(4)); else if (k.startsWith('ev-') && !d.trashed) d.periods.forEach(p => set.add(p)); }
     for (let k = y - 1; k <= y + 1; k++) { set.add(k + '-1'); set.add(k + '-2'); }
     $('period').replaceChildren(...[...set].sort().map(p => h('option', { value: p, selected: p === period }, shortPeriod(p))));
   }

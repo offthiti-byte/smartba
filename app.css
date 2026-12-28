@@ -221,3 +221,15 @@ label.f input:focus, label.f textarea:focus, label.f select:focus, .search:focus
 .msg.me { justify-self: end; background: var(--brand); color: #fff; }
 .msg.ai { justify-self: start; background: var(--card); border: 1px solid var(--line); }
 .askbar { display: flex; gap: 8px; } .askbar textarea { flex: 1; min-width: 0; }
+
+/* หน้าสถิติ และเมนูล่าง 6 ปุ่ม */
+.tabs button { min-width: 0; padding-inline: 0; font-size: .8rem; white-space: nowrap; }
+.tabs button:nth-child(5) .ic { color: var(--c3); } .tabs button:nth-child(6) .ic { color: var(--c4); }
+.trend { display: grid; gap: 10px; }
+.trend div { display: grid; grid-template-columns: 6.5em 1fr 3.5em; gap: 8px; align-items: center; }
+.trend i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--brand); }
+.trend b { text-align: right; }
+.round summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; min-height: 44px; align-items: center; }
+.round table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.round td, .round th { padding: 6px 4px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.round td:nth-child(n+2), .round th:nth-child(n+2) { text-align: right; white-space: nowrap; }
