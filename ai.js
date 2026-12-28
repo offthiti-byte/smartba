@@ -118,8 +118,8 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
 
   window.AI = {
     getKey, setKey, cleanKey,
-    async init() { if (window.claude?.use) sample = await window.claude.use('sample').catch(() => null); },
-    get kind() { return getKey() && !window.claude?.use ? 'gemini' : sample ? 'claude' : 'none'; },
+    async init() { if (window.AI_ENABLED === true && window.claude?.use) sample = await window.claude.use('sample').catch(() => null); },
+    get kind() { return window.AI_ENABLED !== true ? 'none' : getKey() && !window.claude?.use ? 'gemini' : sample ? 'claude' : 'none'; },
     // เรียกใช้จริงหนึ่งครั้ง จะได้รู้ปัญหาตั้งแต่ตอนบันทึกคีย์
     test: key => generate({ contents: [{ role: 'user', parts: [{ text: 'ตอบคำว่า ok' }] }] }, key),
     byKeyword,

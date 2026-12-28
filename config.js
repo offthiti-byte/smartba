@@ -8,3 +8,6 @@ window.ALLOWED_DOMAIN = 'rmutr.ac.th';
 // ที่อยู่หลังบ้าน (Apps Script ลงท้ายด้วย /exec) ที่ตรวจว่าอีเมลอยู่ในทะเบียนอาจารย์
 // จึงกันนักศึกษาที่ใช้โดเมนเดียวกันได้
 window.STAFF_API = '';
+
+// ปิดความสามารถ AI ทั้งหมด (โค้ดยังอยู่ใน ai.js) เปลี่ยนเป็น true เพื่อเปิดกลับ
+window.AI_ENABLED = false;

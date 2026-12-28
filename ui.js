@@ -4,6 +4,7 @@
   const kpi = code => KPIS.find(k => k.code === code);
   const order = code => KPIS.findIndex(k => k.code === code);
   const inClaude = !!window.claude?.use;
+  const aiOn = window.AI_ENABLED === true;
 
   // สร้าง element โดยใส่ข้อความเป็นข้อความล้วนเสมอ
   function h(tag, props, ...kids) {
@@ -232,7 +233,7 @@
       together = await new Promise(ok => {
         let a = null;
         const close = sheet('dlg', `เลือกมา ${list.length} ไฟล์`, h('div.pick', null,
-          h('button.opt', { onclick: () => { a = false; close(); } }, h('b', null, 'คนละกิจกรรม'), h('small', null, 'แยกเป็นหลักฐานไฟล์ละ 1 รายการ แล้วให้ AI เสนอตัวชี้วัดทีละรายการ')),
+          h('button.opt', { onclick: () => { a = false; close(); } }, h('b', null, 'คนละกิจกรรม'), h('small', null, 'แยกเป็นหลักฐานไฟล์ละ 1 รายการ แล้วเลือกตัวชี้วัดทีละรายการ')),
           h('button.opt', { onclick: () => { a = true; close(); } }, h('b', null, 'กิจกรรมเดียวกัน'), h('small', null, 'รวมเป็นหลักฐาน 1 รายการที่มีหลายหน้า'))), null, { onclose: () => ok(a) });
       });
       if (together === null) return;
@@ -309,7 +310,7 @@
   const applyFound = (files, found = []) => files.map(f => { const r = found.find(x => x.id === f.id && x.pages.length); return r && !f.range ? { ...f, range: usefulPages(f, r.pages) } : f; });
   const foundText = s => (s?.found || []).map(r => r.pages.length
     ? h('p.found', null, icon('circle-check'), `พบชื่อคุณในหน้า ${r.pages.join(', ')}${r.role ? ` บทบาท: ${r.role}` : ''} ตั้งให้พิมพ์หน้าแรก หน้าที่มีชื่อ และหน้าสุดท้ายแล้ว`)
-    : h('p.warn', null, r.checked ? `ไม่พบชื่อคุณใน ${r.checked} หน้า${r.checked < r.total ? `แรก จาก ${r.total} หน้า` : ''} กรุณาตรวจว่าเป็นคำสั่งของคุณ` : 'ไฟล์นี้เป็นภาพสแกน ต้องเชื่อม AI ก่อนจึงจะค้นชื่อคุณได้'));
+    : h('p.warn', null, r.checked ? `ไม่พบชื่อคุณใน ${r.checked} หน้า${r.checked < r.total ? `แรก จาก ${r.total} หน้า` : ''} กรุณาตรวจว่าเป็นคำสั่งของคุณ` : aiOn ? 'ไฟล์นี้เป็นภาพสแกน ต้องเชื่อม AI ก่อนจึงจะค้นชื่อคุณได้' : 'ไฟล์นี้เป็นภาพสแกน ค้นชื่อคุณอัตโนมัติไม่ได้ ระบุหน้าที่จะพิมพ์ในช่อง "พิมพ์เฉพาะหน้า"'));
   let running = false;
   async function suggestMany(list) {
     if (running) return;
@@ -332,7 +333,7 @@
       }
     } finally { running = false; render(); }
   }
-  const BY = { gemini: 'Gemini เสนอ', claude: 'Claude เสนอ', keyword: 'เสนอจากคำในชื่อ (ไม่ใช่ AI)' };
+  const BY = { gemini: 'Gemini เสนอ', claude: 'Claude เสนอ', keyword: 'แนะนำจากคำในชื่อ' };
   // ปุ่มตัวเลือกตัวชี้วัด: chosen = Set
   function choices(s, chosen, onpick) {
     if (!s) return null;
@@ -373,11 +374,11 @@
   const openOutside = () => h('div.note', null,
     h('p', null, h('b', null, embedded ? 'ตอนนี้เปิดอยู่ในแอปอื่น จะลงชื่อเข้า Google ไม่ได้' : 'ถ้าลงชื่อเข้า Google แล้วขึ้น "มีข้อผิดพลาด"')),
     h('p', null, 'ให้เปิดแอป Chrome หรือ Safari โดยตรง (ไม่ใช่เปิดจากใน LINE หรือแอปอื่น) แล้ววางลิงก์'),
-    h('details', { open: embedded }, h('summary', null, 'คัดลอกลิงก์'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'ลิงก์แอปนี้')));
+    h('details', { open: embedded }, h('summary', null, 'คัดลอกลิงก์'), aiOn && copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'ลิงก์แอปนี้')));
   // การ์ดเชื่อม AI ตอนเปิดแอป: ข้ามได้ และหายเมื่อเชื่อมแล้ว
   const SKIP = 'acadeva-ai-skip';
   const skipped = () => { try { return !!localStorage.getItem(SKIP); } catch { return false; } };
-  const aiWelcome = () => AI.kind === 'none' && !inClaude && !skipped() && h('section.card.welcome', null,
+  const aiWelcome = () => aiOn && AI.kind === 'none' && !inClaude && !skipped() && h('section.card.welcome', null,
     title('sparkles', 'เชื่อม AI ช่วยเลือกตัวชี้วัด (ไม่บังคับ)', 'c3'),
     h('p', null, h('b', null, '1) '), 'เปิดหน้าสร้างคีย์ กด "Create API key" แล้วคัดลอก'),
     openKeyPage(), h('details', null, h('summary', null, 'เปิดไม่ได้? คัดลอกลิงก์ไปเปิดใน Chrome'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์'), h('small', null, 'ไม่ต้องย้ายแอป สร้างคีย์ใน Chrome แล้วคัดลอกคีย์กลับมาวางที่นี่ ข้อมูลในแฟ้มยังอยู่')),
@@ -450,13 +451,13 @@
           h('button.btn.main', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF')),
         h('p.muted.wide', null, 'บนคอมพิวเตอร์ลากไฟล์มาวาง หรือวางภาพหน้าจอด้วย Ctrl+V / ⌘V ได้'),
         h('div.row.between', null, h('button.link', { onclick: () => editEv({ ...newEv([]), title: '' }) }, 'เพิ่มเป็นลิงก์'),
-          !inClaude && h('button.link', { onclick: aiSettings }, AI.kind === 'gemini' ? 'ตั้งค่า Gemini' : 'เชื่อม Gemini ของคุณ')),
+          aiOn && !inClaude && h('button.link', { onclick: aiSettings }, AI.kind === 'gemini' ? 'ตั้งค่า Gemini' : 'เชื่อม Gemini ของคุณ')),
         Drive.on && (Drive.ready ? h('p.muted', null, `เก็บใน Google Drive ของ ${Drive.owner}`) : h('div.row.between', null,
           h('span.muted', null, Drive.owner ? 'ยังไม่ได้ซิงก์กับ Drive ในครั้งนี้' : 'ตอนนี้เก็บในเครื่องนี้เท่านั้น'), driveButton('link')))),
       waiting.length > 0 && h('section.group', null,
         h('div.row.between', null, h('h2', null, `รอเลือกตัวชี้วัด ${waiting.length} รายการ`),
           AI.kind !== 'none' && h('button.link', { disabled: running, onclick: () => suggestMany(waiting) }, running ? 'AI กำลังอ่าน' : 'ให้ AI ช่วยเลือก')),
-        waiting.map(e => evCard(e, h('div.pick', null, foundText(suggestions[e.id]), choices(suggestions[e.id], new Set(), async c => { await assign(e, [c]); render(); }),
+        waiting.map(e => evCard(e, h('div.pick', null, foundText(suggestions[e.id]), choices(suggestions[e.id] || (!aiOn && AI.byKeyword(e)), new Set(), async c => { await assign(e, [c]); render(); }),
           h('button.link', { onclick: () => pickKpi([], async c => { await assign(e, c); render(); }) }, 'เลือกตัวชี้วัดเอง'))))),
       all.length > 6 && h('input.search', { type: 'search', placeholder: 'ค้นหาหลักฐาน', 'aria-label': 'ค้นหาหลักฐาน', oninput: e => {
         const t = e.target.value.trim().toLowerCase();
@@ -534,6 +535,11 @@
           } }, 'ให้ AI เสนอตัวชี้วัด'),
           h('button.btn', { onclick: () => pickKpi(ev.kpis, c => { ev.kpis = c; drawPicks(); }) }, 'เลือกตัวชี้วัดเอง'))].filter(Boolean));
     }
+    if (!aiOn) {
+      const hint = () => { if (!ev.kpis.length) { read(); sug = AI.byKeyword(ev); drawPicks(); } };
+      title.addEventListener('input', hint); note.addEventListener('input', hint);
+      if (!sug && !ev.kpis.length) sug = AI.byKeyword(ev);
+    }
     drawFiles(); drawPicks();
     const guard = guardOf(() => JSON.stringify([title.value, date.value, note.value, link.value, ev.kpis, ev.files.map(f => [f.id, f.range || ''])]));
     const close = sheet('dlg', isNew ? 'เพิ่มหลักฐาน' : 'แก้ไขหลักฐาน', [
@@ -604,7 +610,7 @@
     for (const p of [1, 2, 3, 4]) {
       const have = inPart(p, s);
       for (const c of have) {
-        const lv = s[c].level || 0, to = next(c, lv), got = evOf(c).length > 0 || s[c].have === 'yes';
+        const lv = s[c].level || 0, to = lv ? next(c, lv) : Math.max(...Object.keys(kpi(c).levels).map(Number)), got = evOf(c).length > 0 || s[c].have === 'yes';
         if (to) out.push({ code: c, lv, to, got });
       }
       if (have.length < PARTS[p].count) for (const k of KPIS.filter(k => k.part === p && !s[k.code] && !blocked(k.code, s)).slice(0, 3))
@@ -618,12 +624,25 @@
   const tips = () => [...chances()].sort((a, b) => !!a.fresh - !!b.fresh || b.got - a.got || b.lv - a.lv);
   // คำตอบตามเกณฑ์ ใช้เมื่อยังไม่ได้เชื่อม AI หรือ AI ตอบไม่ได้
   const byRule = () => tips().slice(0, 5).map((c, i) => `${i + 1}) ข้อ ${c.code} ${kpi(c.code).name}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]}\nหลักฐาน: ${kpi(c.code).need}`).join('\n\n') || 'ทุกข้อที่เลือกอยู่ระดับสูงสุดแล้ว';
+  const QUESTIONS = ['ควรทำอะไรก่อนให้คะแนนเพิ่ม', 'ข้อไหนเพิ่มคะแนนได้ง่ายที่สุด', 'ต้องเก็บหลักฐานอะไรเพิ่ม'];
+  function ruleAnswer(q) {
+    if (q === QUESTIONS[1]) {
+      const easy = tips().filter(c => c.got);
+      return easy.length ? `ข้อที่มีหลักฐานแล้ว ปรับคะแนนหรือเติมผลงานได้ก่อน\n\n${easy.slice(0, 5).map(c => `• ข้อ ${c.code} ${kpi(c.code).name}\n${state(c)} → ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]}`).join('\n\n')}`
+        : 'ยังไม่มีข้อที่เก็บหลักฐานแล้วและเพิ่มระดับได้ ลองเก็บหลักฐานของข้อที่เลือกไว้ก่อน';
+    }
+    if (q === QUESTIONS[2]) {
+      const need = tips().filter(c => !c.got && !c.fresh);
+      return need.length ? `ข้อที่เลือกแล้วแต่ยังไม่มีหลักฐาน\n\n${need.map(c => `• ข้อ ${c.code}: ${kpi(c.code).need}`).join('\n')}` : 'ข้อที่เลือกไว้ซึ่งยังเพิ่มระดับได้ มีหลักฐานครบแล้ว';
+    }
+    return byRule();
+  }
   async function consult(q) {
     q = q.trim();
     if (!q || thinking) return;
     talk.push({ me: true, text: q }); draft = ''; thinking = true; render(); scrollTo(0, document.body.scrollHeight);
     let text;
-    if (AI.kind === 'none') text = `ยังไม่ได้เชื่อม AI จึงตอบตามเกณฑ์ได้เฉพาะสิ่งที่ควรทำก่อน\n\n${byRule()}`;
+    if (AI.kind === 'none') text = ruleAnswer(q);
     else try { text = await AI.chat(talk, tips().map(c => `${c.code} | ${kpi(c.code).name} | ${state(c)} | ${c.lv ? 'ระดับถัดไป' : 'เป้าหมาย ระดับ'} ${c.to}: ${kpi(c.code).levels[c.to]} | ${kpi(c.code).need}`), daysLeft()); }
     catch (e) { text = `${e.message}\n\nระหว่างนี้ดูคำแนะนำตามเกณฑ์ได้\n\n${byRule()}`; }
     talk.push({ text }); thinking = false;
@@ -633,12 +652,12 @@
     const input = h('textarea', { rows: 2, placeholder: 'พิมพ์คำถาม', 'aria-label': 'คำถามถึง AI', oninput: e => { draft = e.target.value; } });
     input.value = draft;
     return [
-      h('div.card', null, title('message-circle', 'ปรึกษา', 'c3'), h('p.muted', null, `ถามได้ว่าควรทำอะไรเพิ่มให้คะแนนสูงขึ้น เหลือ ${daysLeft()} วันในรอบนี้`),
-        h('div.note', null, h('p', null, 'เป็นคำแนะนำล่วงหน้า ไม่ใช่คะแนนจริง แอปไม่ปรับคะแนนให้ อย่าพิมพ์ข้อมูลส่วนบุคคลของผู้อื่น'))),
-      AI.kind === 'none' && !inClaude && h('button.link', { onclick: aiSettings }, 'เชื่อม AI เพื่อถามได้ทุกเรื่อง (ตอนนี้ตอบตามเกณฑ์)'),
-      h('div.pick', null, ['ควรทำอะไรก่อนให้คะแนนเพิ่ม', 'ข้อไหนเพิ่มคะแนนได้ง่ายที่สุด', 'ต้องเก็บหลักฐานอะไรเพิ่ม'].map(q => h('button.opt', { disabled: thinking, onclick: () => consult(q) }, h('b', null, q)))),
+      h('div.card', null, title('message-circle', 'ปรึกษา', 'c3'), h('p.muted', null, `แตะคำถามเพื่อดูว่าควรทำอะไรเพิ่มให้คะแนนสูงขึ้น เหลือ ${daysLeft()} วันในรอบนี้`),
+        h('div.note', null, h('p', null, 'เป็นคำแนะนำล่วงหน้า ไม่ใช่คะแนนจริง แอปไม่ปรับคะแนนให้ '))),
+      aiOn && AI.kind === 'none' && !inClaude && h('button.link', { onclick: aiSettings }, 'เชื่อม AI เพื่อถามได้ทุกเรื่อง (ตอนนี้ตอบตามเกณฑ์)'),
+      h('div.pick', null, QUESTIONS.map(q => h('button.opt', { disabled: thinking, onclick: () => consult(q) }, h('b', null, q)))),
       h('div.chat', { 'aria-live': 'polite' }, talk.map(m => h(m.me ? 'div.msg.me' : 'div.msg.ai', null, m.text)), thinking && h('p.muted', { role: 'status' }, 'กำลังคิดคำตอบ')),
-      h('div.askbar', null, input, h('button.btn.main', { disabled: thinking, onclick: () => consult(input.value) }, 'ส่ง')),
+      aiOn && h('div.askbar', null, input, h('button.btn.main', { disabled: thinking, onclick: () => consult(input.value) }, 'ส่ง')),
     ];
   }
   const adviceButton = () => h('button.btn', { onclick: () => goTab('ask') }, icon('message-circle'), 'ปรึกษา: ทำอย่างไรให้คะแนนเพิ่ม');
@@ -929,7 +948,7 @@
         h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => download(fileName('xlsx').replace('แฟ้มประเมิน', 'แบบ_มทรพม_2-1-7'), await Book.excel(book()))) }, icon('file-spreadsheet'), 'บันทึกเป็น Excel (แก้ไขได้)')),
       Drive.on && h('section.card', null, title('cloud', 'Google Drive ของคุณ'),
         h('p.muted', null, Drive.owner ? `บัญชี ${Drive.owner} แยกโฟลเดอร์ตามรอบประเมิน` : 'หลักฐานจะอยู่ใน Drive ของคุณเอง แยกโฟลเดอร์ตามรอบ และเปิดใช้ได้ทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเท่านั้น'), driveButton('btn'),
-        h('button.btn', { onclick: async e => { const b = e.target; if (await confirmBox('ออกจากระบบ?', 'แอปจะเก็บลง Drive ให้ครบก่อน แล้วลบสำเนาและคีย์ Gemini ออกจากเครื่องนี้', 'ออกจากระบบ')) { await busy(b, 'กำลังออก', logout); render(); } } }, 'ออกจากระบบ'),
+        h('button.btn', { onclick: async e => { const b = e.target; if (await confirmBox('ออกจากระบบ?', 'แอปจะเก็บลง Drive ให้ครบก่อน แล้วลบสำเนาออกจากเครื่องนี้', 'ออกจากระบบ')) { await busy(b, 'กำลังออก', logout); render(); } } }, 'ออกจากระบบ'),
         h('p.muted', null, 'ถ้าใช้เครื่องร่วมกับผู้อื่น ให้ออกจากระบบทุกครั้ง')),
       h('section.card', null, title('archive', 'ข้อมูลแต่ละรอบ', 'c3'), h('p.muted', null, 'รอบเก่าเก็บไว้ดูย้อนหลังได้ และหลักฐานที่ยังไม่หมดอายุจะขึ้นให้ใช้ซ้ำในรอบใหม่เอง'),
         [...new Set(evs().flatMap(e => e.periods))].sort().map(q => h('div.row.between', null, h('span', null, `${shortPeriod(q)} · ${evs().filter(e => e.periods.includes(q)).length} หลักฐาน`),
@@ -996,7 +1015,7 @@
     if (gate) { $('main').replaceChildren(gate); return; }
     for (const b of $('tabs').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
     $('main').replaceChildren(...[{ home: viewHome, ev: viewEv, kpi: viewKpi, ask: viewAsk, stat: viewStat, out: viewOut }[tab]()].flat(9).filter(Boolean));
-    if (embedded) $('main').prepend(openOutside());
+    if (embedded && (aiOn || Drive.on)) $('main').prepend(openOutside());
     scrollTo(0, y);
   }
   function fillPeriods() {
