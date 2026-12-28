@@ -56,6 +56,9 @@
   const KEEP_DAYS = 30;                // วันที่เก็บในถังขยะก่อนลบจริง
   const inTrash = () => allEvs().filter(e => e.trashed);
   const current = () => evs().filter(e => e.periods.includes(period));
+  const ROLES = { lecturer: 'อาจารย์ในสาขา', head: 'หัวหน้าสาขา' };
+  const roleOf = (p = period) => docs['sel-' + p]?.role || 'lecturer';
+  const isHead = () => roleOf() === 'head';
   const sel = () => ({ '1.1.1': {}, '4.1': {}, ...(docs['sel-' + period]?.codes || {}) });
   const inPart = (n, s = sel()) => Object.keys(s).filter(c => kpi(c)?.part === n).sort((a, b) => order(a) - order(b));
   // ข้อมูลผู้ประเมินและความเห็นของรอบนี้ ถ้ายังไม่กรอกใช้ชื่อผู้ประเมินจากรอบล่าสุดก่อนหน้า
@@ -80,8 +83,10 @@
   const dropFile = async id => { await bury([id]); await store.delFile(id).catch(() => {}); };
 
   /* ---------- Google Drive ---------- */
+  let me = '';                                 // รหัสแฟ้มของอาจารย์ที่เปิดอยู่
   const SAFE = 'acadeva-last-safe-copy';     // เวลาที่มีสำเนานอกเครื่องล่าสุด
-  const lastSafe = () => +(localStorage.getItem(SAFE) || 0);
+  const safeKey = () => me ? `${SAFE}-${me}` : SAFE;
+  const lastSafe = () => +(localStorage.getItem(safeKey()) || 0);
   // หลักฐานที่ยังไม่มีสำเนานอกเครื่องนี้
   const unsafe = () => inClaude ? [] : evs().filter(e => (e.mod || e.at) > lastSafe());
   let dirty = false, syncing = false, syncTimer;
@@ -101,7 +106,7 @@
       for (const [id, d] of Object.entries(next)) if (docs[id] !== d) await store.putDoc(id, d);
       for (const id of Object.keys(docs)) if (!next[id]) { for (const f of docs[id].files || []) await store.delFile(f.id).catch(() => {}); await store.delDoc(id); }
       docs = next;
-      localStorage.setItem(SAFE, Date.now());
+      localStorage.setItem(safeKey(), Date.now());
       if (!$('dlg').open) render();
     } catch (e) { dirty = true; throw e; }
     finally { syncing = false; }
@@ -169,7 +174,7 @@
   async function wipeDevice() {
     for (const e of allEvs()) for (const f of e.files) await store.delFile(f.id).catch(() => {});
     for (const id of Object.keys(docs)) await store.delDoc(id);
-    docs = {}; suggestions = {}; talk = []; draft = ''; Drive.forget(); AI.setKey(''); localStorage.removeItem(SAFE); clearTimeout(syncTimer); dirty = false; tab = 'home';
+    docs = {}; suggestions = {}; talk = []; draft = ''; Drive.forget(); AI.setKey(''); localStorage.removeItem(safeKey()); clearTimeout(syncTimer); dirty = false; tab = 'home';
   }
 
   /* ---------- กล่องโต้ตอบ ---------- */
@@ -454,7 +459,8 @@
           aiOn && !inClaude && h('button.link', { onclick: aiSettings }, AI.kind === 'gemini' ? 'ตั้งค่า Gemini' : 'เชื่อม Gemini ของคุณ')),
         Drive.on && (Drive.ready ? h('p.muted', null, `เก็บใน Google Drive ของ ${Drive.owner}`) : h('div.row.between', null,
           h('span.muted', null, Drive.owner ? 'ยังไม่ได้ซิงก์กับ Drive ในครั้งนี้' : 'ตอนนี้เก็บในเครื่องนี้เท่านั้น'), driveButton('link')))),
-      waiting.length > 0 && h('section.group', null,
+      isHead() && headNote(),
+      !isHead() && waiting.length > 0 && h('section.group', null,
         h('div.row.between', null, h('h2', null, `รอเลือกตัวชี้วัด ${waiting.length} รายการ`),
           AI.kind !== 'none' && h('button.link', { disabled: running, onclick: () => suggestMany(waiting) }, running ? 'AI กำลังอ่าน' : 'ให้ AI ช่วยเลือก')),
         waiting.map(e => evCard(e, h('div.pick', null, foundText(suggestions[e.id]), choices(suggestions[e.id] || (!aiOn && AI.byKeyword(e)), new Set(), async c => { await assign(e, [c]); render(); }),
@@ -466,7 +472,8 @@
           g.hidden = !g.querySelector('article:not([hidden])');
         }
       } }),
-      codes.map(c => h('section.group.ev-group', null, h('h2', null, `${c} ${kpi(c).name}`),
+      isHead() && all.length > 0 && h('section.group.ev-group', null, h('h2', null, 'หลักฐานรอบนี้'), all.map(e => evCard(e))),
+      !isHead() && codes.map(c => h('section.group.ev-group', null, h('h2', null, `${c} ${kpi(c).name}`),
         !s[c] && h('p.warn', null, 'ข้อนี้ยังไม่ได้เลือกใช้ในรอบนี้ หลักฐานจะไม่ถูกพิมพ์'), evOf(c).map(e => evCard(e)))),
       !all.length && h('div.card', null, title('camera', 'เริ่มจากถ่ายรูปหลักฐานสักชิ้น', 'c2'),
         h('p.muted', null, 'เช่น คำสั่งแต่งตั้ง เกียรติบัตร หรือรูปกิจกรรม เลือกหลายรูปพร้อมกันได้ แล้วเลือกตัวชี้วัดทีหลัง')),
@@ -544,7 +551,7 @@
     const guard = guardOf(() => JSON.stringify([title.value, date.value, note.value, link.value, ev.kpis, ev.files.map(f => [f.id, f.range || ''])]));
     const close = sheet('dlg', isNew ? 'เพิ่มหลักฐาน' : 'แก้ไขหลักฐาน', [
       files, h('label.f', null, 'ชื่อกิจกรรมหรือผลงาน', title), h('label.f', null, 'วันที่', date),
-      h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
+      isHead() ? headNote() : h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
       h('label.f', null, 'บันทึกเพิ่มเติม', note, h('small', null, 'เช่น บทบาทของคุณ จะพิมพ์ใต้ชื่อหลักฐาน')), h('label.f', null, 'ลิงก์ (ถ้ามี)', link, h('small', null, 'ข้อมูลที่อยู่บนเว็บ เช่น ตารางสอน ให้จับภาพหน้าจอมาแนบหรือวางด้วย Ctrl+V / ⌘V คู่กับลิงก์ เพราะหน้าเว็บอาจเปลี่ยนภายหลัง')),
     ], [
       !isNew && h('button.btn.danger', { onclick: async () => { if (await askDelete(src)) { saved = true; close(); } } }, 'ลบ'),
@@ -649,6 +656,7 @@
     if (tab === 'ask') { render(); document.querySelector('main .msg:last-of-type')?.scrollIntoView({ block: 'start' }); }
   }
   function viewAsk() {
+    if (isHead()) return [headNote()];
     const input = h('textarea', { rows: 2, placeholder: 'พิมพ์คำถาม', 'aria-label': 'คำถามถึง AI', oninput: e => { draft = e.target.value; } });
     input.value = draft;
     return [
@@ -662,6 +670,22 @@
   }
   const adviceButton = () => h('button.btn', { onclick: () => goTab('ask') }, icon('message-circle'), 'ปรึกษา: ทำอย่างไรให้คะแนนเพิ่ม');
 
+  /* ---------- สถานภาพรายรอบ ---------- */
+  async function setRole(role) {
+    const cur = docs['sel-' + period]?.role;
+    if (cur === role) return;
+    const has = current().length || Object.values(docs['sel-' + period]?.codes || {}).some(v => v.level);
+    if (has && role !== roleOf() && !await confirmBox(`เปลี่ยนเป็น${ROLES[role]}?`, `${periodLine(period)}\nหลักฐานยังอยู่ครบ คะแนนของชุดเดิมเก็บไว้ แต่ละรอบมีได้สถานภาพเดียว และต้องเลือกตัวชี้วัดตามชุดของสถานภาพนั้น`, 'เปลี่ยน')) return;
+    await save('sel-' + period, { codes: {}, ...docs['sel-' + period], role }); render();
+  }
+  const roleCard = () => h('section.card', null, title('user-round', `สถานภาพใน${shortPeriod(period)}`, 'c3'),
+    h('p.muted', null, `${periodLine(period)} เลือกได้หนึ่งสถานภาพต่อรอบ`),
+    h('div.row.fill', null, Object.entries(ROLES).map(([k, name]) => h('button.btn', { 'aria-pressed': String(docs['sel-' + period]?.role === k), onclick: () => setRole(k) }, name))));
+  const mustPick = () => !docs['sel-' + period]?.role;
+  const pickFirst = () => [roleCard(), h('div.note', null, h('p', null, 'เลือกสถานภาพของรอบนี้ก่อน จึงจะให้คะแนนและพิมพ์แฟ้มได้'))];
+  const headNote = () => h('div.note', null, h('p', null, h('b', null, 'เกณฑ์ของหัวหน้าสาขายังไม่พร้อม')),
+    h('p', null, 'รอแบบประเมินของหัวหน้าสาขา จึงยังเลือกตัวชี้วัด ให้คะแนน และพิมพ์แบบประเมินของรอบนี้ไม่ได้ เก็บหลักฐานไว้ก่อนได้ตามปกติ'));
+
   /* ---------- หน้าสถิติรายรอบ ---------- */
   function rounds() {
     const list = evs();
@@ -670,7 +694,7 @@
       const s = { '1.1.1': {}, '4.1': {}, ...(docs['sel-' + p]?.codes || {}) };
       const ev = list.filter(e => e.periods.includes(p));
       const rows = Object.keys(s).filter(kpi).sort((a, b) => order(a) - order(b)).map(c => ({ code: c, level: s[c].level || 0, n: ev.filter(e => e.kpis.includes(c)).length }));
-      return { p, rows, total: total(s), ev: ev.length, used: !!(docs['sel-' + p] || ev.length) };
+      return { p, role: roleOf(p), rows, total: total(s), ev: ev.length, used: !!(docs['sel-' + p] || ev.length) };
     }).filter(r => r.used);
   }
   function viewStat() {
@@ -678,12 +702,14 @@
     if (!list.length) return [h('div.card', null, title('chart-column', 'สถิติรายรอบ', 'c3'), h('p.muted', null, 'ยังไม่มีข้อมูล เมื่อเลือกตัวชี้วัด ให้คะแนน หรือเก็บหลักฐาน รอบนั้นจะแสดงที่นี่'))];
     return [
       h('div.card', null, title('chart-column', 'คะแนนประเมินตนเองแต่ละรอบ', 'c3'),
-        h('div.trend', null, list.map(r => h('div', null, h('span', null, shortPeriod(r.p)), h('span', null, h('i', { style: `width:${r.total / 80 * 100}%` })), h('b', null, `${r.total}/80`)))),
+        h('div.trend', null, list.map(r => h('div', null, h('span', null, shortPeriod(r.p), h('small', null, ROLES[r.role])), h('span', null, r.role === 'lecturer' && h('i', { style: `width:${r.total / 80 * 100}%` })), h('b', null, r.role === 'head' ? 'รอเกณฑ์' : `${r.total}/80`)))),
         h('p.muted', null, 'เป็นคะแนนที่คุณให้ตนเอง ไม่ใช่คะแนนจากผู้ประเมิน')),
       list.map((r, i) => {
-        const before = list[i + 1], d = before && r.total - before.total;
+        // เทียบเฉพาะรอบก่อนที่เป็นสถานภาพเดียวกัน
+        const before = list.slice(i + 1).find(x => x.role === r.role), d = before && r.total - before.total;
+        if (r.role === 'head') return h('details.card.round', { open: i === 0 }, h('summary', null, h('b', null, `${shortPeriod(r.p)} ${ROLES.head}`), h('span', null, 'รอเกณฑ์')), h('p.muted', null, `หลักฐาน ${r.ev} รายการ`), headNote());
         return h('details.card.round', { open: i === 0 },
-          h('summary', null, h('b', null, shortPeriod(r.p)), h('span', null, `${r.total}/80${before ? (d ? ` (${d > 0 ? '+' : ''}${d})` : ' เท่าเดิม') : ''}`)),
+          h('summary', null, h('b', null, `${shortPeriod(r.p)} ${ROLES[r.role]}`), h('span', null, `${r.total}/80${before ? (d ? ` (${d > 0 ? '+' : ''}${d})` : ' เท่าเดิม') : ''}`)),
           h('p.muted', null, `เลือก ${r.rows.length} ตัวชี้วัด หลักฐาน ${r.ev} รายการ`),
           h('table', null, h('thead', null, h('tr', null, h('th', null, 'ตัวชี้วัด'), h('th', null, 'ระดับ'), h('th', null, 'หลักฐาน'))),
             h('tbody', null, r.rows.map(x => h('tr', null, h('td', null, `${x.code} ${kpi(x.code).name}`), h('td', null, x.level ? String(x.level) : '-'), h('td', null, String(x.n)))))),
@@ -692,9 +718,27 @@
     ];
   }
 
+  /* ---------- ติดตั้งลงหน้าจอมือถือ ---------- */
+  let installer = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (store && tab === 'home') render(); });
+  const NOINSTALL = 'acadeva-install-skip';
+  function installCard() {
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let off = false; try { off = !!localStorage.getItem(NOINSTALL); } catch { /* แสดงตามปกติ */ }
+    if (inClaude || off || matchMedia('(display-mode: standalone)').matches || navigator.standalone || !(ios || /Android/.test(ua))) return null;
+    return h('section.card.install', null,
+      h('div.file', null, h('img.appicon', { src: 'icon-192.png', alt: '' }), h('span', null, h('b', null, 'ติดตั้ง BA Folio ลงหน้าจอมือถือ'), h('br'), 'เปิดครั้งต่อไปจากไอคอนคณะได้เลย')),
+      installer ? h('button.btn.main', { onclick: async () => { const i = installer; installer = null; await i.prompt(); render(); } }, 'ติดตั้ง')
+        : h('p', null, ios ? 'iPhone: เปิดใน Safari กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"' : 'Android: กดเมนู ⋮ ของ Chrome แล้วเลือก "เพิ่มลงในหน้าจอหลัก"'),
+      h('button.link', { onclick: () => { try { localStorage.setItem(NOINSTALL, '1'); } catch { /* ปิดเฉพาะครั้งนี้ */ } render(); } }, 'ไม่ต้องแสดงอีก'));
+  }
+
   /* ---------- หน้าภาพรวม ---------- */
   const goTab = t => { tab = t; render(); scrollTo(0, 0); };
   function viewHome() {
+    if (isHead()) return [roleCard(), headNote(), installCard(), h('section.hero', null, banner()),
+      h('div.row.fill', null, h('button.btn', { onclick: () => chooseFiles({ camera: true }, addFiles) }, icon('camera'), 'ถ่ายรูป'),
+        h('button.btn', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF'))];
     const s = sel(), all = current(), gaps = audit(), codes = [1, 2, 3, 4].map(n => inPart(n, s));
     const done = codes.flat().filter(c => evOf(c).length || s[c].have === 'yes').length;
     const days = Math.ceil((periodEnd(period) - new Date().setHours(0, 0, 0, 0)) / 864e5), un = unsafe(), pics = all.filter(e => e.files[0]?.thumb).slice(-8).reverse();
@@ -703,7 +747,9 @@
     const gap = n => Array.from({ length: PARTS[n].count - codes[n - 1].length }, () => h('button.bar.none', { 'aria-label': `เลือกตัวชี้วัดส่วนที่ ${n}`, onclick: () => addKpi(n) }, h('span.num'), h('span.track'), h('span.dot'), h('span.code', null, '+')));
     const stat = (ic, n, t, on) => h('button.stat', { onclick: on }, icon(ic), h('b', null, String(n)), h('span', null, t));
     return [
+      !docs['sel-' + period]?.role && roleCard(),
       aiWelcome(),
+      installCard(),
       h('section.hero', null, banner(),
         h('div.hero-top', null, h('div', null, h('p', null, 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
           h('p.when', null, icon('calendar-days'), days < 0 ? 'รอบนี้สิ้นสุดแล้ว' : days === 0 ? 'รอบนี้สิ้นสุดวันนี้' : `เหลือ ${days} วันในรอบนี้`)),
@@ -716,7 +762,7 @@
         h('button.btn', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF')),
       pics.length > 0 && h('section.group', null, h('div.row.between', null, h('h2', null, 'หลักฐานล่าสุด'), h('button.link', { onclick: () => goTab('ev') }, 'ดูทั้งหมด')),
         h('div.strip', null, pics.map(e => h('button', { onclick: () => editEv(e) }, h('img', { src: e.files[0].thumb, alt: '' }), h('span', null, e.title))))),
-      !inClaude && h('section.card.safe' + (un.length ? '.risk' : ''), null, h('h2.part-h', null, icon(un.length ? 'triangle-alert' : 'shield-check'), un.length ? `${un.length} รายการมีอยู่ในเครื่องนี้ที่เดียว` : 'หลักฐานมีสำเนานอกเครื่องแล้ว'),
+      !inClaude && evs().length > 0 && h('section.card.safe' + (un.length ? '.risk' : ''), null, h('h2.part-h', null, icon(un.length ? 'triangle-alert' : 'shield-check'), un.length ? `${un.length} รายการมีอยู่ในเครื่องนี้ที่เดียว` : 'หลักฐานมีสำเนานอกเครื่องแล้ว'),
         h('p.muted', null, lastSafe() ? `สำเนาล่าสุด ${new Date(lastSafe()).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : 'ยังไม่เคยเก็บสำเนา ถ้าเครื่องหายหรือล้างเบราว์เซอร์ หลักฐานจะหายไปด้วย'),
         un.length > 0 && (Drive.on ? driveButton('btn') : h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรองตอนนี้'))),
     ];
@@ -725,8 +771,11 @@
   /* ---------- หน้าตัวชี้วัด ---------- */
   const total = s => Object.values(s).reduce((a, v) => a + (v.level || 0), 0);
   function viewKpi() {
+    if (mustPick()) return pickFirst();
+    if (isHead()) return [roleCard(), headNote()];
     const s = sel(), n = Object.keys(s).length;
     return [
+      roleCard(),
       h('div.card', null, h('div.row.between', null, title('star', 'คะแนนประเมินตนเอง', 'c3'), h('span.lvl', null, `${total(s)}/80`)),
         h('p.muted', null, n < 16 ? `เลือกแล้ว ${n} จาก 16 ตัวชี้วัด` : 'เลือกครบ 16 ตัวชี้วัดแล้ว'),
         h('button.btn.main', { onclick: checkup }, icon('list-checks'), 'ตรวจว่าขาดส่วนไหน')),
@@ -927,6 +976,9 @@
   }
 
   function viewOut() {
+    if (mustPick()) return [...pickFirst(), !Drive.on && sharedCard()];
+    if (isHead()) return [roleCard(), headNote(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
+      h('button.btn', { onclick: e => busy(e.target, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรอง'))];
     const p = profile(), b = book(), warns = [];
     const waiting = current().filter(e => !e.kpis.length).length, off = current().filter(e => e.kpis.length && !e.kpis.some(c => sel()[c])).length;
     if (b.rows.length < 16) warns.push(`เลือกตัวชี้วัดแล้ว ${b.rows.length} จาก 16 ข้อ`);
@@ -950,6 +1002,7 @@
         h('p.muted', null, Drive.owner ? `บัญชี ${Drive.owner} แยกโฟลเดอร์ตามรอบประเมิน` : 'หลักฐานจะอยู่ใน Drive ของคุณเอง แยกโฟลเดอร์ตามรอบ และเปิดใช้ได้ทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเท่านั้น'), driveButton('btn'),
         h('button.btn', { onclick: async e => { const b = e.target; if (await confirmBox('ออกจากระบบ?', 'แอปจะเก็บลง Drive ให้ครบก่อน แล้วลบสำเนาออกจากเครื่องนี้', 'ออกจากระบบ')) { await busy(b, 'กำลังออก', logout); render(); } } }, 'ออกจากระบบ'),
         h('p.muted', null, 'ถ้าใช้เครื่องร่วมกับผู้อื่น ให้ออกจากระบบทุกครั้ง')),
+      !Drive.on && sharedCard(),
       h('section.card', null, title('archive', 'ข้อมูลแต่ละรอบ', 'c3'), h('p.muted', null, 'รอบเก่าเก็บไว้ดูย้อนหลังได้ และหลักฐานที่ยังไม่หมดอายุจะขึ้นให้ใช้ซ้ำในรอบใหม่เอง'),
         [...new Set(evs().flatMap(e => e.periods))].sort().map(q => h('div.row.between', null, h('span', null, `${shortPeriod(q)} · ${evs().filter(e => e.periods.includes(q)).length} หลักฐาน`),
           h('button.btn.small.danger', { onclick: async () => {
@@ -978,7 +1031,7 @@
     }
     parts.push('}}');
     await download(`สำรอง_BAFolio_${new Date().toISOString().slice(0, 10)}.json`, new Blob(parts, { type: 'application/json' }));
-    localStorage.setItem(SAFE, Date.now()); render();
+    localStorage.setItem(safeKey(), Date.now()); render();
   }
   async function restore(file) {
     let j;
@@ -1005,12 +1058,87 @@
     render(); toast(missing ? `กู้คืนแล้ว แต่มี ${missing} ไฟล์ที่ไม่อยู่ในไฟล์สำรอง` : 'กู้คืนข้อมูลแล้ว');
   }
 
+  /* ---------- ใช้เครื่องร่วมกัน ---------- */
+  const meUser = () => Users.list().find(u => u.id === me) || { id: me };
+  const shared = () => Users.list().length > 1 || !!meUser().salt;
+  const switchUser = () => { Users.current = null; location.reload(); };
+  // หน้าเลือกแฟ้ม: คืน {id, key}
+  function chooseUser() {
+    return new Promise(done => {
+      $('tabs').hidden = true; $('who').textContent = '';
+      const pick = u => { Users.current = u.id; done({ id: u.id, key: null }); };
+      const ask = u => {
+        const input = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'รหัสแฟ้ม' });
+        const bad = h('p.warn', { role: 'alert', hidden: true }, 'รหัสไม่ถูกต้อง');
+        const go = async e => {
+          e.preventDefault(); bad.hidden = true;
+          const key = await Users.unlock(u, input.value);
+          if (!key) { bad.hidden = false; return; }
+          Users.current = u.id; done({ id: u.id, key });
+        };
+        $('main').replaceChildren(h('section.card', null, title('shield-check', u.name || 'แฟ้มใหม่', 'c4'),
+          h('form.group', { onsubmit: go }, h('label.f', null, 'รหัสแฟ้ม', input), bad, h('button.btn.main', { type: 'submit' }, 'เปิดแฟ้ม')),
+          h('p.muted', null, 'ลืมรหัสแล้วกู้ไม่ได้ ต้องลบแฟ้มนี้แล้วกู้คืนจากไฟล์สำรอง'),
+          h('button.link', { onclick: list }, 'กลับไปเลือกชื่อ'),
+          h('button.link', { onclick: async () => {
+            if (!await confirmBox('ลบแฟ้มนี้จากเครื่อง?', `หลักฐานและคะแนนของ ${u.name || 'แฟ้มนี้'} ในเครื่องนี้จะหายถาวร กู้คืนได้จากไฟล์สำรองเท่านั้น`, 'ลบถาวร')) return;
+            await (await openStore(u.id)).wipe(); Users.remove(u.id); location.reload();
+          } }, 'ลืมรหัส: ลบแฟ้มนี้')));
+        input.focus();
+      };
+      const list = () => $('main').replaceChildren(h('section.card', null, banner(), title('user-round', 'เลือกแฟ้มของคุณ'),
+        h('div.pick', null, Users.list().map(u => h('button.opt', { onclick: () => u.salt ? ask(u) : pick(u) }, h('b', null, u.name || 'แฟ้มใหม่'), h('small', null, u.salt ? 'มีรหัส' : 'ไม่ได้ตั้งรหัส')))),
+        h('button.btn', { onclick: () => pick({ id: Users.add() }) }, 'เพิ่มอาจารย์ท่านใหม่')));
+      const cur = Users.list().find(u => u.id === Users.current);
+      if (cur) cur.salt ? ask(cur) : pick(cur); else list();
+    });
+  }
+  function setLock() {
+    const a = h('input', { type: 'password', autocomplete: 'new-password' }), b = h('input', { type: 'password', autocomplete: 'new-password' });
+    const close = sheet('dlg', 'ตั้งรหัสแฟ้ม', [
+      h('div.note', null, h('p', null, 'ลืมรหัสแล้วกู้ไม่ได้ เพราะไม่มีระบบกลางเก็บรหัส ควรบันทึกไฟล์สำรองไว้ก่อน (ไฟล์สำรองไม่ถูกเข้ารหัส ให้เก็บในที่ส่วนตัว)')),
+      h('label.f', null, 'รหัส (อย่างน้อย 6 ตัว)', a), h('label.f', null, 'พิมพ์รหัสอีกครั้ง', b),
+    ], [h('button.btn.main', { onclick: e => busy(e.target, 'กำลังเข้ารหัสแฟ้ม', async () => {
+      if (a.value.length < 6) throw new Error('รหัสต้องมีอย่างน้อย 6 ตัว');
+      if (a.value !== b.value) throw new Error('รหัสสองช่องไม่ตรงกัน');
+      const { key, salt, check } = await Users.newLock(a.value);
+      // บันทึกตัวตรวจรหัสก่อน ถ้าค้างกลางทางยังเปิดได้ด้วยรหัสนี้
+      if (!Users.update(me, { salt, check })) throw new Error('บันทึกการตั้งค่าไม่ได้ พื้นที่เก็บอาจเต็ม');
+      Users.current = me;
+      await store.rekey(key); close(); render(); toast('ตั้งรหัสแล้ว');
+    }) }, 'ตั้งรหัส')]);
+  }
+  async function dropLock() {
+    if (!await confirmBox('ยกเลิกรหัสแฟ้ม?', 'คนอื่นที่ใช้เบราว์เซอร์เดียวกันจะเปิดดูแฟ้มนี้ได้', 'ยกเลิกรหัส')) return;
+    await store.rekey(null); Users.update(me, { salt: undefined, check: undefined }); render(); toast('ยกเลิกรหัสแล้ว');
+  }
+  async function leaveDevice(btn) {
+    if (!await confirmBox('เลิกใช้เครื่องนี้?', 'ขั้นที่ 1 แอปจะบันทึกไฟล์สำรองของคุณก่อน ยังไม่ลบอะไร', 'บันทึกไฟล์สำรอง')) return;
+    await busy(btn, 'กำลังสำรอง', backup);
+    if (!await confirmBox('เห็นไฟล์สำรองแล้วใช่ไหม?', 'เปิดรายการดาวน์โหลดและตรวจว่ามีไฟล์ สำรอง_BAFolio แล้วย้ายออกจากคอมเครื่องนี้ (เช่น ใส่ Google Drive ของคุณ) เมื่อลบแล้วกู้คืนได้จากไฟล์นี้เท่านั้น', 'มีไฟล์แล้ว ลบข้อมูลของฉัน')) return;
+    await store.wipe(); localStorage.removeItem(safeKey()); Users.remove(me); location.reload();
+  }
+  const sharedCard = () => !inClaude && h('section.card', null, title('user-round', 'ใช้คอมร่วมกับผู้อื่น', 'c4'),
+    h('p.muted', null, 'คนที่ใช้เบราว์เซอร์เดียวกันเปิดดูข้อมูลได้ ให้ตั้งรหัสแฟ้ม หรือกด "เลิกใช้เครื่องนี้" เมื่อเสร็จ'),
+    meUser().salt ? h('button.btn', { onclick: dropLock }, 'ยกเลิกรหัสแฟ้ม') : h('button.btn', { onclick: setLock }, 'ตั้งรหัสแฟ้ม'),
+    shared() && h('button.btn', { onclick: switchUser }, 'ล็อกและสลับผู้ใช้'),
+    h('button.btn', { onclick: () => { Users.add(); location.reload(); } }, 'เพิ่มอาจารย์ท่านอื่นในเครื่องนี้'),
+    h('button.btn.danger', { onclick: e => leaveDevice(e.currentTarget) }, 'เลิกใช้เครื่องนี้'));
+  // แฟ้มที่มีรหัส ล็อกเองเมื่อไม่ได้ใช้ 15 นาที
+  let touched = Date.now();
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { touched = Date.now(); }, true);
+  setInterval(() => { if (meUser().salt && Date.now() - touched > 15 * 6e4 && !$('dlg').open) switchUser(); }, 3e4);
+
   /* ---------- เริ่ม ---------- */
   function render() {
     const y = scrollY, p = profile();
     const gate = Drive.closed ? h('section.card', null, h('h2', null, 'แอปยังไม่เปิดใช้งาน'), h('p', null, 'ผู้ดูแลกำลังตั้งค่าการเข้าระบบด้วยบัญชี Google ของมหาวิทยาลัย'))
-      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, banner(), title('user-round', 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(() => { render(); scrollTo(0, 0); })) : null;
+      : Drive.on && !Drive.unlocked ? viewLogin() : !complete(p) ? h('section.card', null, banner(), title('user-round', 'เจ้าของแฟ้มนี้คือใคร'), ownerForm(() => { render(); scrollTo(0, 0); }),
+        !inClaude && h('p.muted', null, 'ข้อมูลเก็บในเบราว์เซอร์ของเครื่องนี้ ถ้าเป็นคอมที่ใช้ร่วมกัน ให้ตั้งรหัสแฟ้มในหน้า "พิมพ์แฟ้ม"'),
+        !inClaude && !Drive.on && h('button.link', { onclick: () => chooseFiles({ accept: 'application/json,.json' }, ([f]) => restore(f).catch(e => toast(e.message))) }, 'มีไฟล์สำรองอยู่แล้ว: กู้คืน'),
+        !inClaude && Users.list().length > 1 && h('button.link', { onclick: switchUser }, 'เลือกแฟ้มอื่น')) : null;
     $('who').textContent = gate ? '' : p.name;
+    if (!gate && !inClaude && p.name && meUser().name !== p.name) Users.write(Users.list().some(u => u.id === me) ? Users.list().map(u => u.id === me ? { ...u, name: p.name } : u) : [{ id: me, name: p.name }]);
     $('tabs').hidden = !!gate;
     if (gate) { $('main').replaceChildren(gate); return; }
     for (const b of $('tabs').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -1033,7 +1161,15 @@
     fillPeriods();
     const slow = setTimeout(() => { $('main').replaceChildren(h('p.muted', null, 'ยังเชื่อมต่อที่เก็บข้อมูลไม่ได้ กำลังลองต่อ')); }, 10000);
     try {
-      const [s] = await Promise.all([openStore(), AI.init()]);
+      await AI.init();
+      let who = { id: '', key: null };
+      if (!inClaude) {
+        const l = Users.list();
+        if (l.length > 1 || l[0].salt) { clearTimeout(slow); who = await chooseUser(); }
+        else who.id = l[0].id;
+      }
+      me = who.id;
+      const s = await openStore(who.id, who.key);
       docs = await s.load(); store = s;
       await purge(); $('toast').hidden = true;
       render();

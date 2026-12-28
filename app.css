@@ -240,3 +240,5 @@ a.btn { display: flex; justify-content: center; align-items: center; text-decora
 .note summary { cursor: pointer; min-height: 44px; align-content: center; }
 .welcome .copy { margin-top: 8px; }
 .welcome summary::before, .note summary::before { content: none !important; }
+.appicon { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--line); background: #fff; flex: none; }
+.trend small { display: block; font-size: .75rem; color: var(--muted); } .btn[aria-pressed="true"] { background: var(--pick); border-color: var(--pick); color: #fff; }
