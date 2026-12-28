@@ -360,10 +360,16 @@
   };
   // ปุ่มเปิดหน้าสร้างคีย์: บน Android สั่งเปิดด้วย Chrome โดยตรง เครื่องอื่นเปิดแท็บใหม่
   const KEY_URL = 'https://aistudio.google.com/apikey';
-  const openKeyPage = () => /Android/.test(navigator.userAgent)
-    ? [h('a.btn.main', { href: `intent://aistudio.google.com/apikey#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(KEY_URL)};end` }, 'เปิดหน้าสร้างคีย์ใน Chrome'),
-      h('a', { href: KEY_URL, target: '_blank', rel: 'noopener' }, 'กดปุ่มแล้วไม่ไป แตะที่นี่')]
-    : h('a.btn.main', { href: KEY_URL, target: '_blank', rel: 'noopener' }, 'เปิดหน้าสร้างคีย์');
+  // ปุ่มหลักเป็นลิงก์ปกติ ใช้ได้ทุกเบราว์เซอร์ ส่วน Chrome เป็นทางสำรองและต้องไม่เงียบเมื่อเปิดไม่ได้
+  const openKeyPage = () => {
+    const said = h('p.warn', { role: 'status', hidden: true });
+    const say = text => { said.textContent = text; said.hidden = false; };
+    const main = h('a.btn.main', { href: KEY_URL, target: '_blank', rel: 'noopener',
+      onclick: () => say('สร้างและคัดลอกคีย์แล้ว กลับมาหน้านี้เพื่อวาง ถ้าหน้าไม่เปิดหรือ Google ขึ้นข้อผิดพลาด ให้ใช้ลิงก์คัดลอกด้านล่าง') }, 'เปิดหน้าสร้างคีย์');
+    const chrome = /Android/.test(navigator.userAgent) && h('a', { href: `intent://aistudio.google.com/apikey#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(KEY_URL)};end`,
+      onclick: () => setTimeout(() => { if (!document.hidden) say('เบราว์เซอร์นี้สั่งเปิด Chrome ไม่ได้ ให้คัดลอกลิงก์ด้านล่าง เปิดแอป Chrome เอง แล้ววาง') }, 1500) }, 'ลองเปิดด้วย Chrome');
+    return [main, chrome, said].filter(Boolean);
+  };
   const openOutside = () => h('div.note', null,
     h('p', null, h('b', null, embedded ? 'ตอนนี้เปิดอยู่ในแอปอื่น จะลงชื่อเข้า Google ไม่ได้' : 'ถ้าลงชื่อเข้า Google แล้วขึ้น "มีข้อผิดพลาด"')),
     h('p', null, 'ให้เปิดแอป Chrome หรือ Safari โดยตรง (ไม่ใช่เปิดจากใน LINE หรือแอปอื่น) แล้ววางลิงก์'),
@@ -374,7 +380,7 @@
   const aiWelcome = () => AI.kind === 'none' && !inClaude && !skipped() && h('section.card.welcome', null,
     title('sparkles', 'เชื่อม AI ช่วยเลือกตัวชี้วัด (ไม่บังคับ)', 'c3'),
     h('p', null, h('b', null, '1) '), 'เปิดหน้าสร้างคีย์ กด "Create API key" แล้วคัดลอก'),
-    openKeyPage(), h('details', null, h('summary', null, 'เปิดไม่ได้? คัดลอกลิงก์ไปวางใน Chrome'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์')),
+    openKeyPage(), h('details', null, h('summary', null, 'เปิดไม่ได้? คัดลอกลิงก์ไปเปิดใน Chrome'), copy(KEY_URL, 'ลิงก์หน้าสร้างคีย์'), h('small', null, 'ไม่ต้องย้ายแอป สร้างคีย์ใน Chrome แล้วคัดลอกคีย์กลับมาวางที่นี่ ข้อมูลในแฟ้มยังอยู่')),
     h('p', null, h('b', null, '2) '), 'กลับมาที่นี่ แล้วกดปุ่มนี้'),
     h('button.btn.main', { onclick: e => busy(e.currentTarget, 'กำลังทดสอบคีย์', async () => {
       let k = '';
