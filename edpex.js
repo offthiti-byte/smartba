@@ -11,6 +11,15 @@
     ['หมวด 5', 'บุคลากร', ['2.1.3', '2.1.9', '3.7', '3.8', '4.9']],
     ['หมวด 6', 'การปฏิบัติการ', ['2.1.1', '2.1.4', '2.1.8', '3.2']],
   ];
+  // สาขาวิชาของคณะ: [ชื่อที่ใช้ในเอกสาร, หลักสูตรที่ครอบคลุม]
+  const DEPTS = [
+    ['การบัญชี', 'บัญชีบัณฑิต ทุกพื้นที่'],
+    ['การตลาด', 'การตลาดดิจิทัล'],
+    ['การจัดการ', 'นวัตกรรมการจัดการ, การจัดการและโลจิสติกส์, การจัดการอุตสาหกรรมและโลจิสติกส์'],
+    ['เทคโนโลยีสารสนเทศทางธุรกิจ', 'เทคโนโลยีทางธุรกิจดิจิทัล'],
+    ['ภาษาอังกฤษธุรกิจ', 'บพิตรพิมุข จักรวรรดิ และวังไกลกังวล'],
+    ['การบริหารธุรกิจระหว่างประเทศ', 'หลักสูตรนานาชาติและภาษาจีน'],
+  ];
   const NONE = 'ยังไม่จัดหมวด';
   const hit = (code, list) => list.some(x => (x.endsWith('.') ? code.startsWith(x) : code === x));
   const groups = kpis => { const g = MAP.filter(([, , list]) => kpis.some(c => hit(c, list))).map(([id]) => id); return g.length ? g : [NONE]; };
@@ -67,5 +76,5 @@
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  window.Edpex = { rows, workbook, pack, groups, squash, MAP, NONE };
+  window.Edpex = { rows, workbook, pack, groups, squash, MAP, NONE, DEPTS };
 })();

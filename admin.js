@@ -1,6 +1,6 @@
 // รวมไฟล์ EdPEx ของอาจารย์หลายท่าน ทำงานในเครื่องผู้ดูแลเท่านั้น
 (function () {
-  const { squash, groups, pack, MAP, NONE } = window.Edpex;
+  const { squash, groups, pack, MAP, NONE, DEPTS } = window.Edpex;
   const $ = id => document.getElementById(id);
   const h = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -112,6 +112,12 @@
 
   const table = (head, body) => h('div', { className: 'scroll' }, h('table', null, h('thead', null, h('tr', null, head.map(x => h('th', null, x)))), h('tbody', null, body.map(r => h('tr', null, r.map(x => h('td', null, x)))))));
 
+  function byDept(items) {
+    const names = DEPTS.map(([n]) => n);
+    const other = items.filter(x => x.majors.some(m => !names.includes(m)) || !x.majors.length);
+    return [...names.map(n => [n, items.filter(x => x.majors.includes(n))]), ...(other.length ? [['อื่น ๆ หรือไม่ระบุ (ไฟล์รุ่นเก่า)', other]] : [])];
+  }
+
   function render() {
     const items = merge(), years = uniq(items.map(x => x.year)).sort(), shared = items.filter(x => x.people.length > 1);
     const merged = [...shared.map(x => x.key), ...[...split]];
@@ -134,6 +140,9 @@
         h('h3', null, 'ตัวเลขเดียวกันในรูปตาราง'),
         table(['ตัวชี้วัด', ...years.map(y => `ปี ${y}`)], METRICS.map(m => [m.label, ...years.map(y => m.id === MONEY ? `${fmt(value(items, m, y))} บาท` : `${fmt(value(items, m, y))} ชิ้น, ${count(m, y)} คน`)])),
         items.some(x => x.groups.includes(NONE)) && h('p', { className: 'muted' }, `ยังไม่จัดหมวด ${items.filter(x => x.groups.includes(NONE)).length} ชิ้น (ไม่อยู่ในกราฟ แต่อยู่ในไฟล์ Excel รวม)`)),
+      h('section', { className: 'card' }, h('h2', null, 'ผลงานตามสาขาวิชา'),
+        h('p', { className: 'muted' }, 'ผลงานที่ทำร่วมกันข้ามสาขานับให้ทุกสาขาที่มีส่วนร่วม ผลรวมของแต่ละสาขาจึงอาจมากกว่าทั้งคณะ'),
+        table(['สาขาวิชา', ...years.map(y => `ปี ${y}`)], byDept(items).map(([name, of]) => [name, ...years.map(y => `${fmt(of.filter(x => x.year === y).length)} ชิ้น`)]))),
       merged.length > 0 && h('section', { className: 'card' }, h('h2', null, 'ผลงานที่นับรวมเป็นชิ้นเดียว'),
         h('p', { className: 'muted' }, 'ตรวจด้วยตาอีกครั้ง ถ้าเป็นคนละผลงานให้ติ๊ก "นับแยก"'),
         table(['นับแยก', 'ผลงาน', 'อาจารย์'], uniq(merged).map(k => {
