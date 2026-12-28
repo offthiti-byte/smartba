@@ -347,14 +347,21 @@
   }
   // เบราว์เซอร์ที่ซ้อนในแอปอื่น (LINE, Facebook ฯลฯ) มักลงชื่อเข้า Google ไม่ได้
   const embedded = /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent);
-  const copy = (url, label) => h('button.btn', { onclick: async () => {
-    try { await navigator.clipboard.writeText(url); toast('คัดลอกแล้ว เปิด Chrome หรือ Safari แล้ววางในช่องที่อยู่เว็บ'); }
-    catch { prompt('กดค้างเพื่อคัดลอกลิงก์นี้', url); }
-  } }, label);
+  // แสดงลิงก์ให้กดค้างคัดลอกได้เสมอ เพราะเบราว์เซอร์ซ้อนบางแอปปิดคลิปบอร์ด
+  const copy = (url, label) => {
+    const box = h('input', { type: 'text', readOnly: true, value: url, 'aria-label': label, onfocus: e => e.target.select() });
+    const said = h('small', { role: 'status' });
+    return h('div.copy', null, h('b', null, label), box, h('button.btn', { onclick: async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; }
+      catch { box.focus(); box.setSelectionRange(0, url.length); try { ok = document.execCommand('copy'); } catch { /* ให้คัดลอกเอง */ } }
+      said.textContent = ok ? 'คัดลอกแล้ว เปิด Chrome หรือ Safari แล้ววางในช่องที่อยู่เว็บ' : 'คัดลอกไม่สำเร็จ ให้กดค้างที่ลิงก์ด้านบนแล้วเลือก "คัดลอก" หรือพิมพ์ตามในช่องที่อยู่เว็บ';
+    } }, 'คัดลอก'), said);
+  };
   const openOutside = () => h('div.note', null,
     h('p', null, h('b', null, embedded ? 'ตอนนี้เปิดอยู่ในแอปอื่น จะลงชื่อเข้า Google ไม่ได้' : 'ถ้าลงชื่อเข้า Google แล้วขึ้น "มีข้อผิดพลาด"')),
     h('p', null, 'ให้เปิดแอป Chrome หรือ Safari โดยตรง (ไม่ใช่เปิดจากใน LINE หรือแอปอื่น) แล้ววางลิงก์'),
-    copy('https://aistudio.google.com/apikey', 'คัดลอกลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'คัดลอกลิงก์แอปนี้'));
+    copy('https://aistudio.google.com/apikey', 'ลิงก์หน้าสร้างคีย์'), copy(location.origin + location.pathname, 'ลิงก์แอปนี้'));
   function aiSettings() {
     const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, value: AI.getKey(), placeholder: 'วาง API key ที่นี่' });
     const bad = h('p.warn', { role: 'alert', hidden: true });
