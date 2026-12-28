@@ -81,7 +81,7 @@
       if (!old) return [`เพิ่ม${name}`];
       if (d.trashed && !old.trashed) return [`ลบ${name} (ย้ายไปถังขยะ)`];
       if (!d.trashed && old.trashed) return [`กู้คืน${name}`];
-      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้']]
+      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้'], ['amount', 'จำนวนเงิน'], ['team', 'ผู้ร่วมผลงาน'], ['ref', 'เลขอ้างอิง']]
         .filter(([k]) => !same(old[k], d[k])).map(([, label]) => label);
       const files = x => x.files.map(f => [f.id, f.range || '']);
       if (!same(files(old), files(d))) what.push('ไฟล์แนบหรือหน้าที่พิมพ์');
@@ -576,7 +576,15 @@
     const note = h('textarea', { value: ev.note, maxLength: 600 });
     const link = h('input', { type: 'url', inputMode: 'url', value: ev.link, placeholder: 'https://' });
     const files = h('div.files'), picks = h('div.pick');
-    const read = () => Object.assign(ev, { title: title.value.trim(), date: date.value, note: note.value.trim(), link: link.value.trim() });
+    // ช่องเสริมสำหรับ EdPEx ไม่บังคับ
+    const amount = h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: ev.amount ?? '' });
+    const team = h('input', { value: ev.team || '', maxLength: 300, placeholder: 'เช่น ชื่อ นามสกุล, ชื่อ นามสกุล' });
+    const ref = h('input', { value: ev.ref || '', maxLength: 200, placeholder: 'เช่น DOI เลขที่คำสั่ง หรือเลขสัญญาทุน' });
+    const extra = () => [amount.value, team.value.trim(), ref.value.trim()];
+    const read = () => {
+      const [a, m, r] = extra();
+      return Object.assign(ev, { title: title.value.trim(), date: date.value, note: note.value.trim(), link: link.value.trim(), amount: a === '' ? undefined : Number(a), team: m || undefined, ref: r || undefined });
+    };
 
     async function addHere(l) {
       for (const f of l) try { toast(`กำลังเก็บ ${f.name}`); const s = await storeFile(f); added.push(s.id); ev.files.push(s); drawFiles(); toast('แนบไฟล์แล้ว กดบันทึกเมื่อเสร็จ'); } catch (e) { toast(e.message); }
@@ -610,11 +618,15 @@
       if (!sug && !ev.kpis.length) sug = AI.byKeyword(ev);
     }
     drawFiles(); drawPicks();
-    const guard = guardOf(() => JSON.stringify([title.value, date.value, note.value, link.value, ev.kpis, ev.files.map(f => [f.id, f.range || ''])]));
+    const guard = guardOf(() => JSON.stringify([title.value, date.value, note.value, link.value, extra(), ev.kpis, ev.files.map(f => [f.id, f.range || ''])]));
     const close = sheet('dlg', isNew ? 'เพิ่มหลักฐาน' : 'แก้ไขหลักฐาน', [
       files, h('label.f', null, 'ชื่อกิจกรรมหรือผลงาน', title), h('label.f', null, 'วันที่', date),
       isHead() ? headNote() : h('section.group', null, h('h3', null, 'ตัวชี้วัด'), picks),
       h('label.f', null, 'บันทึกเพิ่มเติม', note, h('small', null, 'เช่น บทบาทของคุณ จะพิมพ์ใต้ชื่อหลักฐาน')), h('label.f', null, 'ลิงก์ (ถ้ามี)', link, h('small', null, 'ข้อมูลที่อยู่บนเว็บ เช่น ตารางสอน ให้จับภาพหน้าจอมาแนบหรือวางด้วย Ctrl+V / ⌘V คู่กับลิงก์ เพราะหน้าเว็บอาจเปลี่ยนภายหลัง')),
+      h('details.group', { open: extra().some(Boolean) }, h('summary', null, 'ข้อมูลสำหรับ EdPEx (ไม่บังคับ)'),
+        h('label.f', null, 'จำนวนเงิน (บาท)', amount, h('small', null, 'รายรับบริการวิชาการหรือทุนวิจัย ถ้ามี')),
+        h('label.f', null, 'ผู้ร่วมผลงาน', team),
+        h('label.f', null, 'เลขอ้างอิงผลงาน', ref, h('small', null, 'ถ้าทำร่วมกันหลายท่าน ให้ใส่เลขเดียวกัน ผู้รวมข้อมูลจะได้นับครั้งเดียว'))),
     ], [
       !isNew && h('button.btn.danger', { onclick: async () => { if (await askDelete(src)) { saved = true; close(); } } }, 'ลบ'),
       h('button.btn.main', { onclick: e => busy(e.target, 'กำลังบันทึก', async () => {
@@ -1038,9 +1050,24 @@
       }) }, 'พิมพ์')], { full: true, onclose: () => { $('print').replaceChildren(); urls.forEach(URL.revokeObjectURL); } });
   }
 
+  let edYear = '';
+  function edpexCard() {
+    const years = [...new Set(evs().flatMap(e => e.periods.map(p => p.split('-')[0])))].sort().reverse();
+    if (!years.includes(edYear)) edYear = '';
+    const n = Edpex.rows(evs(), edYear).length;
+    return h('section.card', null, title('file-spreadsheet', 'ข้อมูลสำหรับ EdPEx', 'c2'),
+      h('p.muted', null, 'ไฟล์ Excel รูปแบบเดียวกันทุกท่าน ส่งให้ผู้ดูแลคณะรวม มีชื่อผลงานและข้อมูลของท่าน ไม่มีคะแนนประเมินตนเอง ไม่มีไฟล์หลักฐาน'),
+      h('label.f', null, 'ช่วงข้อมูล', h('select', { onchange: e => { edYear = e.target.value; render(); } },
+        [['', 'ทุกปีที่มีข้อมูล'], ...years.map(y => [y, `ปีงบประมาณ ${y}`])].map(([v, label]) => h('option', { value: v, selected: v === edYear }, label)))),
+      h('p.muted', null, n ? `จะส่งออก ${n} ผลงาน เฉพาะรายการที่เลือกตัวชี้วัดแล้ว` : 'ยังไม่มีหลักฐานที่เลือกตัวชี้วัดในช่วงนี้'),
+      h('button.btn', { disabled: !n, onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => {
+        const who = (profile().name || '').replace(/[\\/:*?"<>|\s]+/g, '_');
+        await download(`EdPEx_${edYear || 'ทุกปี'}${who ? '_' + who : ''}.xlsx`, await Edpex.workbook({ evs: evs(), year: edYear, profile: profile(), kpiName: c => `${c} ${kpi(c)?.name || ''}` }));
+      }) }, icon('file-spreadsheet'), 'ส่งออกข้อมูล EdPEx'));
+  }
   function viewOut() {
-    if (mustPick()) return [...pickFirst(), !Drive.on && sharedCard()];
-    if (isHead()) return [roleCard(), headNote(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
+    if (mustPick()) return [...pickFirst(), edpexCard(), !Drive.on && sharedCard()];
+    if (isHead()) return [roleCard(), headNote(), edpexCard(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
       h('button.btn', { onclick: e => busy(e.target, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรอง'))];
     const p = profile(), b = book(), warns = [];
     const waiting = current().filter(e => !e.kpis.length).length, off = current().filter(e => e.kpis.length && !e.kpis.some(c => sel()[c])).length;
@@ -1061,6 +1088,7 @@
         h('button.btn', { onclick: e => busy(e.target, 'กำลังสร้าง Word', async say => { const bk = book(); await download(fileName('docx'), await Book.word(bk, await Book.sheets(bk, store.getFile, say))); }) }, icon('file-text'), 'บันทึกเป็น Word (แก้ไขได้)')),
       h('section.card', null, title('file-spreadsheet', 'แบบ มทร.พม. 2/1-7', 'c2'), h('p.muted', null, 'แบบข้อตกลงฉบับเต็มที่กรอกเป้าหมาย ผลการดำเนินงาน คะแนน และรายการหลักฐานให้แล้ว'),
         h('button.btn', { onclick: e => busy(e.currentTarget, 'กำลังสร้าง Excel', async () => download(fileName('xlsx').replace('แฟ้มประเมิน', 'แบบ_มทรพม_2-1-7'), await Book.excel(book()))) }, icon('file-spreadsheet'), 'บันทึกเป็น Excel (แก้ไขได้)')),
+      edpexCard(),
       Drive.on && h('section.card', null, title('cloud', 'Google Drive ของคุณ'),
         h('p.muted', null, Drive.owner ? `บัญชี ${Drive.owner} แยกโฟลเดอร์ตามรอบประเมิน` : 'หลักฐานจะอยู่ใน Drive ของคุณเอง แยกโฟลเดอร์ตามรอบ และเปิดใช้ได้ทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเท่านั้น'), driveButton('btn'),
         h('button.btn', { onclick: async e => { const b = e.target; if (await confirmBox('ออกจากระบบ?', 'แอปจะเก็บลง Drive ให้ครบก่อน แล้วลบสำเนาออกจากเครื่องนี้', 'ออกจากระบบ')) { await busy(b, 'กำลังออก', logout); render(); } } }, 'ออกจากระบบ'),
