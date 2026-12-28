@@ -7,6 +7,7 @@
   let sample = null, memKey = '', model = 'gemini-flash-latest';
 
   const getKey = () => { try { return localStorage.getItem(KEY) || memKey; } catch { return memKey; } };
+  const cleanKey = k => String(k).replace(/[\s"'\u200b-\u200d\ufeff]/g, '');
   function setKey(k) {
     memKey = k;
     try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); } catch { /* ใช้ได้จนปิดหน้า */ }
@@ -36,6 +37,22 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
     r.readAsDataURL(blob);
   });
 
+  // แปลคำตอบที่ผิดพลาดของ Google เป็นสาเหตุและวิธีแก้ พร้อมรหัสไว้ส่งให้ผู้ดูแล
+  function explain(status, err = {}) {
+    const t = JSON.stringify(err);
+    const why =
+      /API_KEY_INVALID|API key not valid|API key expired/i.test(t) || status === 401 ? 'API key ไม่ถูกต้องหรือหมดอายุ ให้กดคัดลอกคีย์จาก Google AI Studio ใหม่ทั้งบรรทัด (ไม่ใช่รหัสผ่านอีเมล)'
+      : /leaked/i.test(t) ? 'Google ระงับคีย์นี้เพราะอาจรั่วไหล ให้ลบแล้วสร้างคีย์ใหม่'
+      : /location is not supported/i.test(t) ? 'Google ไม่ให้ใช้จากตำแหน่งนี้ ให้ปิด VPN หรือเปลี่ยนเครือข่ายแล้วลองใหม่'
+      : /SERVICE_DISABLED|has not been used in project|it is disabled/i.test(t) ? 'โปรเจกต์ของคีย์นี้ยังไม่เปิด Gemini API ให้สร้างคีย์ใหม่จาก Google AI Studio'
+      : /API_KEY_SERVICE_BLOCKED|REFERRER_BLOCKED|are blocked/i.test(t) ? 'คีย์นี้ถูกจำกัดการใช้งานไว้ ให้สร้างคีย์ใหม่จาก Google AI Studio โดยไม่ตั้งข้อจำกัดเว็บไซต์'
+      : status === 429 ? 'ใช้ครบโควตาของคีย์นี้แล้ว รอ 1 นาทีแล้วลองใหม่ ถ้ายังไม่ได้ให้ลองพรุ่งนี้'
+      : status === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ Gemini API ถ้าเป็นอีเมลมหาวิทยาลัย ให้สร้างคีย์ด้วย Gmail ส่วนตัวแทน หรือแจ้งผู้ดูแลระบบของมหาวิทยาลัย'
+      : status >= 500 ? 'Gemini ไม่ว่างชั่วคราว ลองใหม่อีกครั้ง'
+      : 'Gemini ตอบกลับว่ามีปัญหา';
+    return `${why} (รหัส ${status}${err.status ? ' ' + err.status : ''})`;
+  }
+
   async function call(path, body, key = getKey()) {
     let r;
     try {
@@ -44,23 +61,26 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
         headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),
       });
-    } catch { throw new Error('ติดต่อ Gemini ไม่ได้ กรุณาตรวจอินเทอร์เน็ต'); }
+    } catch { throw new Error('ติดต่อ Gemini ไม่ได้ กรุณาตรวจอินเทอร์เน็ต ปิด VPN หรือตัวบล็อกโฆษณา แล้วลองใหม่'); }
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
-    const reason = JSON.stringify(j.error || '');
-    const e = new Error(
-      /API_KEY_INVALID/.test(reason) ? 'API key ไม่ถูกต้อง กรุณาคัดลอกใหม่จาก Google AI Studio'
-      : r.status === 429 ? 'ใช้ Gemini ครบโควตาของคีย์นี้แล้ว รอสักครู่แล้วลองใหม่'
-      : r.status === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ Gemini API ผู้ดูแลระบบมหาวิทยาลัยอาจปิดไว้'
-      : r.status >= 500 ? 'Gemini ไม่ว่างชั่วคราว ลองใหม่อีกครั้ง'
-      : `Gemini ตอบกลับว่ามีปัญหา (${r.status})`);
+    const e = new Error(explain(r.status, j.error));
     e.status = r.status;
     throw e;
   }
 
+  async function generate(body, key) {
+    try { return await call(`models/${model}:generateContent`, body, key); }
+    catch (e) {
+      if (e.status !== 404) throw e;
+      await pickModel(key);
+      return call(`models/${model}:generateContent`, body, key);
+    }
+  }
+
   // ถ้าชื่อรุ่นเริ่มต้นถูกเลิกใช้ ให้เลือกรุ่น flash ที่คีย์นี้ใช้ได้
-  async function pickModel() {
-    const { models = [] } = await call('models?pageSize=200');
+  async function pickModel(key) {
+    const { models = [] } = await call('models?pageSize=200', null, key);
     const ok = models.filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', ''))
       .filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n)).sort((a, b) => parseFloat(b.slice(7)) - parseFloat(a.slice(7)) || a.length - b.length);
     if (!ok[0]) throw new Error('คีย์นี้ไม่มีรุ่น Gemini ที่ใช้ได้');
@@ -71,13 +91,7 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
     const parts = [{ text }];
     for (const b of images) parts.push({ inline_data: { mime_type: 'image/jpeg', data: await b64(b) } });
     const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } };
-    let j;
-    try { j = await call(`models/${model}:generateContent`, body); }
-    catch (e) {
-      if (e.status !== 404) throw e;
-      await pickModel();
-      j = await call(`models/${model}:generateContent`, body);
-    }
+    const j = await generate(body);
     const out = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     try { return JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); }
     catch { throw new Error('Gemini อ่านหลักฐานนี้ไม่ได้ ลองอีกครั้งหรือเลือกเอง'); }
@@ -103,10 +117,12 @@ ${KPIS.map(k => `${k.code} | ${k.name} | ${k.need}`).join('\n')}
   }
 
   window.AI = {
-    getKey, setKey,
+    getKey, setKey, cleanKey,
     async init() { if (window.claude?.use) sample = await window.claude.use('sample').catch(() => null); },
     get kind() { return getKey() && !window.claude?.use ? 'gemini' : sample ? 'claude' : 'none'; },
-    test: key => call('models?pageSize=1', null, key),
+    // เรียกใช้จริงหนึ่งครั้ง จะได้รู้ปัญหาตั้งแต่ตอนบันทึกคีย์
+    test: key => generate({ contents: [{ role: 'user', parts: [{ text: 'ตอบคำว่า ok' }] }] }, key),
+    byKeyword,
     // จำนวนหน้าที่ส่งให้ AI อ่านได้ต่อครั้ง
     async batch() { return this.kind === 'gemini' ? 10 : (await sample.limits().catch(() => null))?.images?.maxCount || 0; },
     // หาชื่อในภาพเอกสาร -> {pages:[ลำดับภาพ เริ่ม 0], role}

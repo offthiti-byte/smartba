@@ -323,17 +323,21 @@
           if (now && s.found.some(r => r.pages.length)) { const role = s.found.find(r => r.role)?.role; await save(e.id, { ...now, files: applyFound(now.files, s.found), note: now.note || (role ? `บทบาท: ${role}` : '') }); now = docs[e.id]; }
           // เติมชื่อและวันที่ให้เฉพาะที่ผู้ใช้ยังไม่ได้พิมพ์เอง
           if (now?.auto && s.by !== 'keyword' && (s.title || s.date)) await save(e.id, { ...now, title: s.title || now.title, date: now.date || s.date });
-        } catch (err) { suggestions[e.id] = { error: err.message }; render(); toast(err.message); break; }
+        } catch (err) {
+          // AI ใช้ไม่ได้: บอกสาเหตุ เสนอจากคำในชื่อแทน และให้เลือกเองต่อได้
+          for (const x of list.slice(list.indexOf(e))) suggestions[x.id] = { ...AI.byKeyword(x), error: err.message };
+          render(); toast(err.message); break;
+        }
         render();
       }
-    } finally { running = false; }
+    } finally { running = false; render(); }
   }
   const BY = { gemini: 'Gemini เสนอ', claude: 'Claude เสนอ', keyword: 'เสนอจากคำในชื่อ (ไม่ใช่ AI)' };
   // ปุ่มตัวเลือกตัวชี้วัด: chosen = Set
   function choices(s, chosen, onpick) {
     if (!s) return null;
     if (s.loading) return h('p.muted', { role: 'status' }, s.say || 'AI กำลังอ่านหลักฐาน');
-    if (s.error) return h('p.warn', null, s.error);
+    if (s.error) return h('div.pick', null, h('p.warn', null, s.error), h('p.muted', null, 'เลือกตัวชี้วัดเองได้ตามปกติ'), s.list?.length ? choices({ ...s, error: '' }, chosen, onpick) : null);
     if (!s.list.length) return h('p.muted', null, s.by === 'keyword' ? '' : 'AI ยังไม่แน่ใจว่าตรงกับข้อใด กรุณาเลือกเอง');
     return h('div.pick', null, h('p.muted', null, `${BY[s.by]} แตะข้อที่ใช่`), s.list.map(x => {
       const why = blocked(x.code);
@@ -342,21 +346,33 @@
     }));
   }
   function aiSettings() {
-    const input = h('input', { type: 'password', autocomplete: 'off', value: AI.getKey(), placeholder: 'วาง API key ที่นี่' });
+    const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, value: AI.getKey(), placeholder: 'วาง API key ที่นี่' });
+    const bad = h('p.warn', { role: 'alert', hidden: true });
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
     const close = sheet('dlg', 'เชื่อม Gemini ของคุณ', [
-      h('p', null, 'อาจารย์แต่ละท่านใช้คีย์ของตนเอง ทำครั้งเดียวต่อเครื่อง'),
+      h('p', null, 'ไม่เชื่อมก็ใช้แอปได้ครบ โดยเลือกตัวชี้วัดเอง Gemini แค่ช่วยเสนอข้อให้'),
       h('ol', null,
-        h('li', null, 'เปิด ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), ' แล้วเข้าด้วยอีเมลมหาวิทยาลัย'),
-        h('li', null, 'กดสร้าง API key แล้วคัดลอก'), h('li', null, 'วางในช่องด้านล่างแล้วกดบันทึก')),
+        h('li', null, 'เปิด ', link('https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'), ' ด้วย Chrome หรือ Safari (ถ้าเปิดจากใน LINE ให้เลือก "เปิดในเบราว์เซอร์")'),
+        h('li', null, 'เข้าด้วยบัญชี Google แล้วกดยอมรับข้อตกลง'),
+        h('li', null, 'กด "Create API key" (สร้างคีย์) แล้วกดปุ่มคัดลอก'),
+        h('li', null, 'กลับมาที่หน้านี้ วางในช่องด้านล่าง แล้วกด "บันทึกและทดสอบ"')),
+      h('div.note', null, h('p', null, 'ถ้าเข้าด้วยอีเมลมหาวิทยาลัยแล้วขึ้นว่าไม่มีสิทธิ์ ให้ใช้ Gmail ส่วนตัวสร้างคีย์แทนได้ (การเข้าแอปกับคีย์ Gemini เป็นคนละบัญชีได้) หรือแจ้งผู้ดูแลระบบของมหาวิทยาลัยให้เปิด Google AI Studio')),
       h('label.f', null, 'Gemini API key', input, h('small', null, 'เก็บในเครื่องนี้เท่านั้น อย่าใช้บนเครื่องสาธารณะ และอย่าส่งคีย์ให้ผู้อื่น')),
-      h('div.note', null, h('p', null, 'รูปและเอกสารที่ให้ AI อ่านจะถูกส่งไปที่ Google แพ็กเกจฟรีอาจมีเจ้าหน้าที่ของ Google อ่านและนำไปพัฒนาบริการ จึงไม่ควรส่งเอกสารลับหรือข้อมูลส่วนบุคคลของนักศึกษา'),
-        h('p', null, 'ถ้าเข้า AI Studio ด้วยอีเมลมหาวิทยาลัยไม่ได้ ให้ติดต่อผู้ดูแลระบบของมหาวิทยาลัย')),
+      bad,
+      h('p.muted', null, 'รูปและเอกสารที่ให้ AI อ่านจะถูกส่งไปที่ Google แพ็กเกจฟรีอาจมีเจ้าหน้าที่ของ Google อ่านและนำไปพัฒนาบริการ จึงไม่ควรส่งเอกสารลับหรือข้อมูลส่วนบุคคลของนักศึกษา'),
       AI.getKey() && h('button.btn.danger', { onclick: () => { AI.setKey(''); close(); render(); toast('ลบคีย์ออกจากเครื่องแล้ว'); } }, 'ลบคีย์ออกจากเครื่องนี้'),
-    ], [h('button.btn.main', { onclick: ev => busy(ev.target, 'กำลังตรวจคีย์', async () => {
-      const k = input.value.trim();
-      if (!k) throw new Error('กรุณาวาง API key ก่อน');
-      await AI.test(k); AI.setKey(k); close(); render(); toast('เชื่อม Gemini แล้ว');
-    }) }, 'บันทึก')]);
+    ], [h('button.btn.main', { onclick: ev => busy(ev.target, 'กำลังทดสอบคีย์', async () => {
+      const k = AI.cleanKey(input.value);
+      bad.hidden = true;
+      try {
+        if (!k) throw new Error('กรุณาวาง API key ก่อน');
+        await AI.test(k);
+      } catch (e) {
+        // โควตาเต็มแปลว่าคีย์ใช้ได้ จึงบันทึกไว้
+        if (e.status !== 429) { bad.textContent = e.message; bad.hidden = false; bad.scrollIntoView({ block: 'center' }); return; }
+      }
+      AI.setKey(k); close(); render(); toast('เชื่อม Gemini แล้ว');
+    }) }, 'บันทึกและทดสอบ')]);
   }
 
   /* ---------- หน้าหลักฐาน ---------- */
@@ -458,7 +474,7 @@
         h('div.row.fill', null,
           AI.kind !== 'none' && h('button.btn', { disabled: sug?.loading, onclick: async () => {
             read(); sug = { loading: true }; drawPicks();
-            try { sug = await suggest(ev, t => { sug = { loading: true, say: t }; drawPicks(); }); ev.files = applyFound(ev.files, sug.found); drawFiles(); const role = sug.found.find(r => r.role)?.role; if (role && !note.value.trim()) note.value = `บทบาท: ${role}`; if (!title.value.trim()) title.value = sug.title || ''; if (!date.value) date.value = sug.date || ''; } catch (e) { sug = { error: e.message }; }
+            try { sug = await suggest(ev, t => { sug = { loading: true, say: t }; drawPicks(); }); ev.files = applyFound(ev.files, sug.found); drawFiles(); const role = sug.found.find(r => r.role)?.role; if (role && !note.value.trim()) note.value = `บทบาท: ${role}`; if (!title.value.trim()) title.value = sug.title || ''; if (!date.value) date.value = sug.date || ''; } catch (e) { sug = { ...AI.byKeyword(ev), error: e.message }; }
             drawPicks();
           } }, 'ให้ AI เสนอตัวชี้วัด'),
           h('button.btn', { onclick: () => pickKpi(ev.kpis, c => { ev.kpis = c; drawPicks(); }) }, 'เลือกตัวชี้วัดเอง'))].filter(Boolean));
