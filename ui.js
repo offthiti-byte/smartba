@@ -69,9 +69,69 @@
   }
   const evOf = code => current().filter(e => e.kpis.includes(code));
 
+  /* ---------- ประวัติการแก้ไข ---------- */
+  const LOG_MAX = 500;
+  let snaps = {}, quiet = false;       // snaps = ค่าที่บันทึกล่าสุด ไว้เทียบว่าแก้อะไร
+  const snapAll = () => { snaps = Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, JSON.stringify(v)])); };
+  const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+  function changes(id, old, d) {
+    if (id === 'profile') return [old ? 'แก้ข้อมูลเจ้าของแฟ้ม' : 'กรอกข้อมูลเจ้าของแฟ้ม'];
+    if (id.startsWith('ev-')) {
+      const name = `หลักฐาน "${d.title || 'ไม่มีชื่อ'}"`;
+      if (!old) return [`เพิ่ม${name}`];
+      if (d.trashed && !old.trashed) return [`ลบ${name} (ย้ายไปถังขยะ)`];
+      if (!d.trashed && old.trashed) return [`กู้คืน${name}`];
+      const what = [['title', 'ชื่อ'], ['date', 'วันที่'], ['kpis', `ตัวชี้วัดเป็น ${d.kpis.join(', ') || 'ยังไม่เลือก'}`], ['note', 'บันทึกเพิ่มเติม'], ['link', 'ลิงก์'], ['periods', 'รอบที่ใช้']]
+        .filter(([k]) => !same(old[k], d[k])).map(([, label]) => label);
+      const files = x => x.files.map(f => [f.id, f.range || '']);
+      if (!same(files(old), files(d))) what.push('ไฟล์แนบหรือหน้าที่พิมพ์');
+      return what.length ? [`แก้${name}: ${what.join(', ')}`] : [];
+    }
+    if (!id.startsWith('sel-')) return [];
+    const out = [], round = shortPeriod(id.slice(4)), base = { '1.1.1': {}, '4.1': {} };
+    const a = { ...base, ...old?.codes }, b = { ...base, ...d.codes };
+    if (d.role && d.role !== old?.role) out.push(`${round}: เลือกสถานภาพ ${ROLES[d.role]}`);
+    for (const c of Object.keys({ ...a, ...b })) {
+      if (!a[c]) out.push(`${round}: เลือกตัวชี้วัด ${c}`);
+      else if (!b[c]) out.push(`${round}: เอาตัวชี้วัด ${c} ออก`);
+      const was = a[c]?.level, now = b[c]?.level;
+      if (b[c] && !same(was, now)) out.push(`${round}: ให้คะแนนข้อ ${c} ${now ? `ระดับ ${now}` : 'ว่าง'}${was ? ` (เดิมระดับ ${was})` : ''}`);
+      else if (a[c] && b[c] && !same(a[c], b[c])) out.push(`${round}: แก้รายละเอียดข้อ ${c}`);
+    }
+    if (!same(old?.form, d.form)) out.push(`${round}: แก้ข้อมูลผู้ประเมินหรือความเห็น`);
+    return out;
+  }
+  // บันทึกประวัติไม่สำเร็จต้องไม่ทำให้งานหลักล้ม
+  async function note(texts) {
+    if (quiet || !texts.length) return;
+    const items = [...(docs.log?.items || [])], now = Date.now();
+    for (const text of texts) {
+      const last = items[items.length - 1];
+      if (last?.text === text && now - last.t < 6e4) last.t = now; else items.push({ t: now, text });
+    }
+    const d = { items: items.slice(-LOG_MAX), mod: now };
+    docs.log = d;
+    try { await store.putDoc('log', d); } catch (e) { console.error(e); }
+  }
+  const lastSaved = () => Math.max(0, ...Object.values(docs).map(d => d.mod || 0));
+  const when = t => new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+  function showLog() {
+    const items = [...(docs.log?.items || [])].reverse();
+    sheet('dlg', 'ประวัติการแก้ไข', [
+      h('p.muted', null, `ใหม่สุดอยู่บน เก็บในแฟ้มนี้และรวมในไฟล์สำรอง ไม่เกิน ${LOG_MAX} รายการ`),
+      items.length ? h('ul.log', null, items.map(i => h('li', null, h('small.muted', null, when(i.t)), h('div', null, i.text))))
+        : h('p', null, 'ยังไม่มีรายการ ประวัติเริ่มเก็บตั้งแต่การแก้ไขครั้งถัดไป'),
+    ]);
+  }
+  const savedLine = () => lastSaved() > 0 && h('div.row.between.saved', null, h('span.muted', null, `บันทึกล่าสุด ${when(lastSaved())}`), h('button.link', { onclick: showLog }, 'ดูประวัติการแก้ไข'));
+
   async function save(id, d) {
     d = { ...d, mod: Date.now() };
-    try { await store.putDoc(id, d); docs[id] = d; changed(); return true; }
+    try {
+      await store.putDoc(id, d);
+      const texts = changes(id, snaps[id] && JSON.parse(snaps[id]), d);
+      docs[id] = d; snaps[id] = JSON.stringify(d); await note(texts); changed(); return true;
+    }
     catch (e) { console.error(e); toast('บันทึกไม่สำเร็จ พื้นที่เก็บอาจเต็มหรือเชื่อมต่อไม่ได้ ข้อมูลเดิมยังอยู่'); return false; }
   }
   // จดรายการที่ลบ เพื่อให้สำเนาใน Drive และเครื่องอื่นลบตาม
@@ -105,7 +165,7 @@
       const next = Drive.merge(docs, merged);
       for (const [id, d] of Object.entries(next)) if (docs[id] !== d) await store.putDoc(id, d);
       for (const id of Object.keys(docs)) if (!next[id]) { for (const f of docs[id].files || []) await store.delFile(f.id).catch(() => {}); await store.delDoc(id); }
-      docs = next;
+      docs = next; snapAll();
       localStorage.setItem(safeKey(), Date.now());
       if (!$('dlg').open) render();
     } catch (e) { dirty = true; throw e; }
@@ -149,6 +209,7 @@
       await bury([ev.id, ...ev.files.map(f => f.id)]);
       await store.delDoc(ev.id); delete docs[ev.id]; delete suggestions[ev.id];
       for (const f of ev.files) await store.delFile(f.id).catch(() => {});
+      await note([`ลบหลักฐาน "${ev.title || 'ไม่มีชื่อ'}" ถาวร`]);
       toast('ลบถาวรแล้ว');
       return true;
     } catch { toast('ลบไม่สำเร็จ ลองใหม่อีกครั้ง'); }
@@ -164,7 +225,8 @@
       if (e.periods.length > 1) await saveEv({ ...e, periods: e.periods.filter(x => x !== p) });
       else if (!await trashEv(e)) return;
     }
-    if (docs['sel-' + p]) { await bury(['sel-' + p]); await store.delDoc('sel-' + p); delete docs['sel-' + p]; }
+    if (docs['sel-' + p]) { await bury(['sel-' + p]); await store.delDoc('sel-' + p); delete docs['sel-' + p]; delete snaps['sel-' + p]; }
+    await note([`ลบ${shortPeriod(p)}`]);
     toast(`ลบ${shortPeriod(p)} แล้ว หลักฐานอยู่ในถังขยะ ${KEEP_DAYS} วัน`);
   }
   async function removeAll() {
@@ -174,7 +236,7 @@
   async function wipeDevice() {
     for (const e of allEvs()) for (const f of e.files) await store.delFile(f.id).catch(() => {});
     for (const id of Object.keys(docs)) await store.delDoc(id);
-    docs = {}; suggestions = {}; talk = []; draft = ''; Drive.forget(); AI.setKey(''); localStorage.removeItem(safeKey()); clearTimeout(syncTimer); dirty = false; tab = 'home';
+    docs = {}; snaps = {}; suggestions = {}; talk = []; draft = ''; Drive.forget(); AI.setKey(''); localStorage.removeItem(safeKey()); clearTimeout(syncTimer); dirty = false; tab = 'home';
   }
 
   /* ---------- กล่องโต้ตอบ ---------- */
@@ -736,7 +798,7 @@
   /* ---------- หน้าภาพรวม ---------- */
   const goTab = t => { tab = t; render(); scrollTo(0, 0); };
   function viewHome() {
-    if (isHead()) return [roleCard(), headNote(), installCard(), h('section.hero', null, banner()),
+    if (isHead()) return [roleCard(), headNote(), savedLine(), installCard(), h('section.hero', null, banner()),
       h('div.row.fill', null, h('button.btn', { onclick: () => chooseFiles({ camera: true }, addFiles) }, icon('camera'), 'ถ่ายรูป'),
         h('button.btn', { onclick: () => chooseFiles({ multiple: true, accept: 'image/*,application/pdf,.pdf' }, addFiles) }, icon('image-plus'), 'เลือกรูปหรือ PDF'))];
     const s = sel(), all = current(), gaps = audit(), codes = [1, 2, 3, 4].map(n => inPart(n, s));
@@ -749,6 +811,7 @@
     return [
       !docs['sel-' + period]?.role && roleCard(),
       aiWelcome(),
+      savedLine(),
       installCard(),
       h('section.hero', null, banner(),
         h('div.hero-top', null, h('div', null, h('p', null, 'คะแนนประเมินตนเอง'), h('p.score', null, String(total(s)), h('small', null, '/80'))),
@@ -1039,6 +1102,9 @@
     if (j?.app !== 'acadeva' || !j.docs) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ BA Folio');
     if (!await confirmBox('กู้คืนข้อมูล?', 'ชื่อเจ้าของแฟ้มและรายการเดียวกันจะถูกแทนด้วยข้อมูลจากไฟล์สำรอง รายการอื่นในเครื่องยังอยู่', 'กู้คืน')) return;
     let missing = 0;
+    const old = Array.isArray(j.docs.log?.items) ? j.docs.log.items.filter(i => Number.isFinite(i?.t) && typeof i.text === 'string') : [];
+    quiet = true;
+    try {
     for (const [id, d] of Object.entries(j.docs)) {
       if (!/^(profile|sel-\d{4}-[12]|ev-[\w-]+)$/.test(id) || !d || typeof d !== 'object') continue;
       if (id.startsWith('ev-')) {
@@ -1055,6 +1121,10 @@
       } else if (id === 'profile' && Drive.on) continue;   // ชื่อต้องยืนยันกับบัญชีที่เข้าอยู่เสมอ
       else if (!await save(id, d)) return;
     }
+    } finally { quiet = false; }
+    const all = new Map([...old, ...(docs.log?.items || [])].map(i => [`${i.t}|${i.text}`, i]));
+    docs.log = { items: [...all.values()].sort((a, b) => a.t - b.t), mod: Date.now() };
+    await note(['กู้คืนข้อมูลจากไฟล์สำรอง']);
     render(); toast(missing ? `กู้คืนแล้ว แต่มี ${missing} ไฟล์ที่ไม่อยู่ในไฟล์สำรอง` : 'กู้คืนข้อมูลแล้ว');
   }
 
@@ -1170,7 +1240,7 @@
       }
       me = who.id;
       const s = await openStore(who.id, who.key);
-      docs = await s.load(); store = s;
+      docs = await s.load(); store = s; snapAll();
       await purge(); $('toast').hidden = true;
       render();
     } catch (e) {
