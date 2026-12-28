@@ -978,25 +978,63 @@
       h('button.btn.main', { onclick: e => busy(e.target, 'กำลังเปิดแฟ้ม', async say => { await sync(say); Drive.setPrivate(own.checked); render(); }) }, 'เปิดแฟ้มของฉัน'),
       h('label.check', null, own, h('span', null, 'เครื่องนี้เป็นของฉันคนเดียว ไม่ต้องเข้าระบบทุกครั้งที่เปิด (ตรวจใหม่ทุก 30 วัน)')));
   }
+  const FACULTY = 'คณะบริหารธุรกิจ';
+  // รายชื่อสาขาของคณะตามแอปเดิม (rmutr-acadeva) สาขาอื่นเลือก "อื่น ๆ" แล้วพิมพ์เอง
+  const MAJORS = ['เศรษฐศาสตร์', 'การบัญชี', 'การตลาด', 'การจัดการ', 'การเงินและนวัตกรรมทางการเงิน', 'ระบบสารสนเทศทางธุรกิจ', 'การจัดการโลจิสติกส์และซัพพลายเชน', 'ธุรกิจระหว่างประเทศ'];
+  const POSITIONS = ['อาจารย์', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'];
+  // ปุ่มเดียวได้ทั้งคำนำหน้าชื่อและตำแหน่ง
+  const RANKS = { 'อ.': 0, 'อ.ดร.': 0, 'ผศ.': 1, 'ผศ.ดร.': 1, 'รศ.': 2, 'รศ.ดร.': 2, 'ศ.': 3, 'ศ.ดร.': 3 };
+  // ข้อมูลที่เคยบันทึกด้วยคำเต็ม ให้ตรงกับปุ่ม
+  const OLD = { 'อาจารย์': 'อ.', 'อาจารย์ ดร.': 'อ.ดร.' };
+  const OTHER = 'อื่น ๆ';
+  // กลุ่มปุ่มเลือกได้หนึ่งอย่าง
+  function choices1(label, options, value, cls, onpick) {
+    const box = h('div.' + cls, { role: 'group', 'aria-label': label }, options.map(([v, text]) => h('button.btn', {
+      'data-v': v, 'aria-pressed': String(v === value),
+      onclick: () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.v === v)); onpick(v); },
+    }, text)));
+    return box;
+  }
   function ownerForm(done) {
     const reg = Drive.person, inputs = {};           // ทะเบียนอาจารย์ (ถ้าเข้าผ่านหลังบ้าน)
     const p = { ...reg, ...(profile().account === Drive.owner || !Drive.on ? profile() : {}), ...(reg && { first: reg.first, last: reg.last }) };
-    const field = (key, label, o = {}) => h('label.f', null, label, inputs[key] = h('input', { value: p[key] || '', maxLength: 80, autocomplete: 'off', ...o }));
+    const input = (key, o = {}) => inputs[key] = h('input', { value: p[key] || '', maxLength: 80, autocomplete: 'off', ...o });
+    const field = (key, label, o) => h('label.f', null, label, input(key, o));
+
+    // คำนำหน้าเดิมที่ไม่ตรงกับ 8 ปุ่ม (เช่น Mr.) มีปุ่ม "ใช้คำเดิม" เพิ่มให้ ข้อมูลจึงไม่หาย
+    const old = OLD[p.title] || p.title;
+    const fits = old in RANKS && (!p.position || POSITIONS[RANKS[old]] === p.position);
+    let rank = fits ? old : p.position ? OTHER : '';
+    const rankPick = choices1('ตำแหน่ง', [...Object.keys(RANKS).map(v => [v, v]), ...(!fits && p.position ? [[OTHER, `ใช้คำเดิม: ${p.title || p.position}`]] : [])], rank, 'ranks', v => { rank = v; });
+
+    let major = MAJORS.includes(p.major) ? p.major : p.major ? OTHER : '';
+    const majorExtra = field('major', 'ชื่อสาขาวิชา (พิมพ์เอง)');
+    majorExtra.hidden = major !== OTHER;
+    const majorPick = choices1('สาขาวิชา', [...MAJORS, OTHER].map(v => [v, v]), major, 'majors', v => {
+      major = v; majorExtra.hidden = v !== OTHER; inputs.major.value = v === OTHER ? '' : v;
+      if (v === OTHER) inputs.major.focus();
+    });
+
     const sure = h('input', { type: 'checkbox', checked: p.account === Drive.owner && !!p.name });
     return [
-      h('p.muted', null, 'ข้อมูลนี้จะพิมพ์บนใบสรุปและทุกแผ่นของแฟ้ม กรุณาใส่ชื่อของเจ้าของบัญชีให้ตรงกับทะเบียนบุคลากร'),
+      h('p.muted', null, 'พิมพ์เฉพาะชื่อและนามสกุล ที่เหลือแตะเลือก ข้อมูลนี้จะพิมพ์บนใบสรุปและแฟ้มของคุณ'),
       Drive.on && h('p', null, 'บัญชีที่ใช้อยู่ ', h('b', null, Drive.owner), Drive.googleName && ` ชื่อในบัญชี Google: ${Drive.googleName}`),
-      field('title', 'คำนำหน้าชื่อ', { placeholder: 'เช่น รองศาสตราจารย์ ดร.' }), field('first', 'ชื่อ', { readOnly: !!reg }), field('last', 'นามสกุล', { readOnly: !!reg }),
+      h('div.group', null, h('h3', null, 'ตำแหน่ง'), rankPick),
+      field('first', 'ชื่อ', { readOnly: !!reg }), field('last', 'นามสกุล', { readOnly: !!reg }),
       reg && h('p.muted', null, 'ชื่อและนามสกุลมาจากทะเบียนอาจารย์ ถ้าไม่ถูกต้องให้แจ้งผู้ดูแลแอป'),
-      h('label.f', null, 'ตำแหน่ง', inputs.position = h('select', null, ['', 'อาจารย์', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'].map(v => h('option', { value: v, selected: v === (p.position || '') }, v || 'เลือกตำแหน่ง')))),
-      field('major', 'สาขาวิชา'), field('faculty', 'คณะ', { placeholder: 'เช่น คณะบริหารธุรกิจ' }),
+      h('div.group', null, h('h3', null, 'สาขาวิชา'), majorPick), majorExtra,
       Drive.on && h('label.check', null, sure, h('span', null, 'ฉันเป็นเจ้าของบัญชีนี้ และชื่อด้านบนเป็นชื่อของฉัน')),
       h('button.btn.main', { onclick: async () => {
         const v = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim().replace(/\s+/g, ' ')]));
-        const miss = ['first', 'last', 'position', 'major', 'faculty'].find(k => !v[k]);
-        if (miss) { inputs[miss].focus(); return toast('กรุณากรอกชื่อ นามสกุล ตำแหน่ง สาขาวิชา และคณะให้ครบ'); }
+        v.title = rank === OTHER ? p.title || '' : rank;
+        v.position = rank === OTHER ? p.position : rank ? POSITIONS[RANKS[rank]] : '';
+        const need = [[v.position, rankPick.firstChild, 'กรุณาแตะเลือกตำแหน่ง'], [v.first, inputs.first, 'กรุณาพิมพ์ชื่อ'], [v.last, inputs.last, 'กรุณาพิมพ์นามสกุล'],
+          [v.major, major === OTHER ? inputs.major : majorPick.firstChild, 'กรุณาแตะเลือกสาขาวิชา']].find(([x]) => !x);
+        if (need) { need[1].focus(); return toast(need[2]); }
         if (Drive.on && !sure.checked) { sure.focus(); return toast('กรุณายืนยันว่าเป็นเจ้าของบัญชีนี้'); }
-        if (await save('profile', { ...v, name: `${v.title}${/[.\u0e00-\u0e7f]$/.test(v.title) && !/\.$/.test(v.title) ? '' : ' '}${v.first} ${v.last}`.trim(), account: Drive.on ? Drive.owner : '' })) { toast('บันทึกแล้ว'); done(); }
+        // ตัวย่อตำแหน่งเขียนติดกับชื่อ ส่วนคำอื่นเว้นวรรคตามเดิม
+        const prefix = v.title && `${v.title}${v.title in RANKS || /[\u0e00-\u0e7f]$/.test(v.title) ? '' : ' '}`;
+        if (await save('profile', { ...v, faculty: FACULTY, name: `${prefix}${v.first} ${v.last}`.trim(), account: Drive.on ? Drive.owner : '' })) { toast('บันทึกแล้ว'); done(); }
       } }, 'บันทึก'),
     ];
   }
@@ -1050,6 +1088,11 @@
       }) }, 'พิมพ์')], { full: true, onclose: () => { $('print').replaceChildren(); urls.forEach(URL.revokeObjectURL); } });
   }
 
+  const ownerCard = (...more) => {
+    const p = profile();
+    return h('section.card', null, title('user-round', 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
+      h('button.btn', { onclick: editOwner }, 'แก้ไขชื่อและสาขา'), more);
+  };
   let edYear = '';
   function edpexCard() {
     const years = [...new Set(evs().flatMap(e => e.periods.map(p => p.split('-')[0])))].sort().reverse();
@@ -1066,8 +1109,8 @@
       }) }, icon('file-spreadsheet'), 'ส่งออกข้อมูล EdPEx'));
   }
   function viewOut() {
-    if (mustPick()) return [...pickFirst(), edpexCard(), !Drive.on && sharedCard()];
-    if (isHead()) return [roleCard(), headNote(), edpexCard(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
+    if (mustPick()) return [...pickFirst(), ownerCard(), edpexCard(), !Drive.on && sharedCard()];
+    if (isHead()) return [roleCard(), headNote(), ownerCard(), edpexCard(), !Drive.on && sharedCard(), h('section.card', null, title('shield-check', 'สำรองข้อมูล', 'c4'),
       h('button.btn', { onclick: e => busy(e.target, 'กำลังสำรอง', backup) }, 'บันทึกไฟล์สำรอง'))];
     const p = profile(), b = book(), warns = [];
     const waiting = current().filter(e => !e.kpis.length).length, off = current().filter(e => e.kpis.length && !e.kpis.some(c => sel()[c])).length;
@@ -1078,9 +1121,7 @@
     if (waiting) warns.push(`มีหลักฐาน ${waiting} รายการที่ยังไม่เลือกตัวชี้วัด จะไม่ถูกพิมพ์`);
     if (off) warns.push(`มีหลักฐาน ${off} รายการอยู่ในข้อที่ไม่ได้ใช้รอบนี้ จะไม่ถูกพิมพ์`);
     return [
-      h('section.card', null, title('user-round', 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
-        h('button.btn', { onclick: editOwner }, 'แก้ไขชื่อและสาขา'),
-        h('p.muted', null, b.form.evName ? `ผู้ประเมิน: ${b.form.evName}` : 'ยังไม่ได้ใส่ชื่อผู้ประเมิน'), h('button.btn', { onclick: editForm }, 'ผู้ประเมิน วันที่ลงนาม และความเห็น')),
+      ownerCard(h('p.muted', null, b.form.evName ? `ผู้ประเมิน: ${b.form.evName}` : 'ยังไม่ได้ใส่ชื่อผู้ประเมิน'), h('button.btn', { onclick: editForm }, 'ผู้ประเมิน วันที่ลงนาม และความเห็น')),
       warns.length > 0 && h('div.note', null, h('b', null, 'พิมพ์ได้เลย แต่ควรตรวจก่อน'), h('ul', null, warns.map(t => h('li', null, t)))),
       h('section.card', null, title('printer', 'แฟ้ม A4', 'red'), h('p.muted', null, 'ปกแฟ้ม สารบัญพร้อมเลขหน้า ใบสรุป 2 แผ่น แล้วต่อด้วยหลักฐานเรียงตามเลขตัวชี้วัด หน้าละแผ่น ทุกแผ่นมีชื่อตัวชี้วัด กิจกรรม และวันที่'),
         h('p.muted', null, 'ตรวจแบบไม่ใช้กระดาษ: ส่งไฟล์ PDF ให้ผู้ประเมิน เปิดบน iPad หรือคอมพิวเตอร์ พิมพ์คะแนนลงในช่องหรือเขียนด้วยปากกาได้ แตะรายการในสารบัญเพื่อไปหน้านั้น'),
