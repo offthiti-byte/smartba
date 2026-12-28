@@ -10,7 +10,7 @@
   const REVIEW = [1, 2, 3].map(n => `คะแนนจากการตรวจสอบโดยผู้ประเมิน ${n}`);
 
   const who = p => [`ชื่อผู้รับการประเมิน ${p.name || '........................................'}`,
-    `สาขาวิชา${p.major || '..............................'}  ${p.faculty || 'คณะ....................'}`];
+    `สาขาวิชา${p.major || '..............................'}  ${p.area ? `พื้นที่${p.area}  ` : ''}${p.faculty || 'คณะ....................'}`];
   const owner = b => [b.profile.name, b.account].filter(Boolean).join('  ');
   const score = l => l ? String(l) : '';
   const partRows = (book, n) => book.rows.filter(r => r.kpi.part === n);
@@ -51,7 +51,7 @@
   /* ---------- ปกและสารบัญ ---------- */
   const COVER = ['แฟ้มหลักฐานประกอบการประเมิน', 'ผลสัมฤทธิ์ของงาน'];
   const ORG = 'มหาวิทยาลัยเทคโนโลยีราชมงคลรัตนโกสินทร์';
-  const coverRows = b => [['ชื่อ-นามสกุล', b.profile.name], ['ตำแหน่ง', b.profile.position], ['สาขาวิชา', b.profile.major], ['คณะ', (b.profile.faculty || '').replace(/^คณะ/, '')],
+  const coverRows = b => [['ชื่อ-นามสกุล', b.profile.name], ['ตำแหน่ง', b.profile.position], ['สาขาวิชา', b.profile.major], ['พื้นที่', b.profile.area], ['คณะ', (b.profile.faculty || '').replace(/^คณะ/, '')],
     ['ผู้ประเมิน', b.form?.evName]].map(([k, v]) => [k, v || '........................................................']);
   // สารบัญแบ่งเป็นแผ่นด้วยจำนวนบรรทัดโดยประมาณ ใช้ชุดเดียวกันทั้ง Word และ PDF
   // -> {sheets: [[{text, page, kind, mark}]], front: จำนวนแผ่นก่อนหลักฐานแผ่นแรก}
@@ -447,7 +447,7 @@
     };
     const { profile: p, form: f, rows } = book, [y, r] = book.period.split('-').map(Number), on = n => (r === n ? '☑' : '☐');
     put('B3', `${on(1)}  รอบที่ 1 (1 ตุลาคม ${y - 1} ถึง 31 มีนาคม ${y})`); put('E3', `${on(2)}  รอบที่ 2 (1 เมษายน ${y} ถึง 30 กันยายน ${y})`);
-    put('B4', p.name); put('E4', p.position); put('L4', `สาขาวิชา${p.major} ${p.faculty}`);
+    put('B4', p.name); put('E4', p.position); put('L4', `สาขาวิชา${p.major}${p.area ? ` พื้นที่${p.area}` : ''} ${p.faculty}`);
     put('B5', f.evName); put('E5', f.evPos); put('L5', f.evAff);
     const used = new Map(rows.map(x => [x.kpi.code, x])), full = new Map([...doc.getElementsByTagNameNS(NS, 'row')].map(e => [+e.getAttribute('r'), e]));
     for (const [code, area] of Object.entries(FORM.rows)) {

@@ -1,6 +1,6 @@
 // รวมไฟล์ EdPEx ของอาจารย์หลายท่าน ทำงานในเครื่องผู้ดูแลเท่านั้น
 (function () {
-  const { squash, groups, pack, MAP, NONE, DEPTS } = window.Edpex;
+  const { squash, groups, pack, MAP, NONE, AREAS, DEPTS } = window.Edpex;
   const $ = id => document.getElementById(id);
   const h = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -55,7 +55,7 @@
   // มีเลขอ้างอิง: เลขเดียวกันคือชิ้นเดียว ไม่มี: ชื่อเดียวกันและวันเดียวกัน (หรือปีเดียวกันถ้าไม่ระบุวัน)
   const keyOf = r => squash(r['เลขอ้างอิง']) ? 'r:' + squash(r['เลขอ้างอิง']) : `t:${squash(r['ชื่อกิจกรรมหรือผลงาน'])}|${isoDate(r['วันที่']) || fiscalYear(r)}`;
   const uniq = list => [...new Set(list.filter(Boolean))];
-  let rows = [], split = new Set(), files = 0;
+  let rows = [], split = new Set(), files = 0, area = '';
   function merge() {
     const map = new Map();
     rows.forEach((r, i) => {
@@ -66,7 +66,7 @@
     return [...map.entries()].map(([key, list]) => {
       const codes = uniq(list.flatMap(r => r['ตัวชี้วัด'].split(',').map(s => s.trim()))), amounts = uniq(list.map(r => num(r['จำนวนเงิน (บาท)'])));
       return {
-        key, year: Math.min(...list.map(fiscalYear).filter(Boolean), 9999) % 9999, people: uniq(list.map(r => r['ชื่อ-นามสกุล'])), majors: uniq(list.map(r => r['สาขาวิชา'])),
+        key, year: Math.min(...list.map(fiscalYear).filter(Boolean), 9999) % 9999, people: uniq(list.map(r => r['ชื่อ-นามสกุล'])), majors: uniq(list.map(r => r['สาขาวิชา'])), areas: uniq(list.map(r => r['พื้นที่'])),
         title: list[0]['ชื่อกิจกรรมหรือผลงาน'], date: isoDate(list[0]['วันที่']), codes, groups: groups(codes),
         amount: Math.max(0, ...amounts), differ: amounts.length > 1, ref: uniq(list.map(r => r['เลขอ้างอิง'])).join(', '), impact: uniq(list.map(r => r['ผลที่เกิดขึ้น'])).join(' / '),
       };
@@ -113,22 +113,25 @@
   const table = (head, body) => h('div', { className: 'scroll' }, h('table', null, h('thead', null, h('tr', null, head.map(x => h('th', null, x)))), h('tbody', null, body.map(r => h('tr', null, r.map(x => h('td', null, x)))))));
 
   function byDept(items) {
-    const names = DEPTS.map(([n]) => n);
+    const names = area ? AREAS[area].map(([n]) => n) : DEPTS;
     const other = items.filter(x => x.majors.some(m => !names.includes(m)) || !x.majors.length);
     return [...names.map(n => [n, items.filter(x => x.majors.includes(n))]), ...(other.length ? [['อื่น ๆ หรือไม่ระบุ (ไฟล์รุ่นเก่า)', other]] : [])];
   }
 
   function render() {
-    const items = merge(), years = uniq(items.map(x => x.year)).sort(), shared = items.filter(x => x.people.length > 1);
+    const items = merge().filter(x => !area || x.areas.includes(area)), years = uniq(items.map(x => x.year)).sort(), shared = items.filter(x => x.people.length > 1);
     const merged = [...shared.map(x => x.key), ...[...split]];
     if (!rows.length) { $('out').replaceChildren(); return; }
-    const people = uniq(rows.map(r => r['ชื่อ-นามสกุล']));
+    const people = uniq(rows.filter(r => !area || r['พื้นที่'] === area).map(r => r['ชื่อ-นามสกุล']));
     const count = (m, y) => uniq(items.filter(x => x.year === y && x.groups.includes(m.id)).flatMap(x => x.people)).length;
     $('out').replaceChildren(h('div', { className: 'group' },
       h('section', { className: 'card' }, h('h2', null, 'ภาพรวม'),
-        h('p', null, `${files} ไฟล์ อาจารย์ ${people.length} ท่าน ผลงานไม่ซ้ำ ${fmt(items.length)} ชิ้น (จาก ${fmt(rows.length)} รายการที่ส่งมา)`),
+        h('label', { className: 'f' }, 'ดูข้อมูลของ', h('select', { id: 'area', onchange: e => { area = e.target.value; render(); } },
+          [['', 'ทั้งคณะ (ทุกพื้นที่)'], ...Object.keys(AREAS).map(a => [a, `พื้นที่${a}`])].map(([v, t]) => h('option', { value: v, selected: v === area }, t)))),
+        area && h('p', { className: 'muted' }, 'ค่าเป้าหมายและคู่เทียบที่กรอกเป็นของทั้งคณะ'),
+        h('p', null, `${files} ไฟล์ อาจารย์ ${people.length} ท่าน ผลงานไม่ซ้ำ ${fmt(items.length)} ชิ้น (จาก ${fmt(rows.filter(r => !area || r['พื้นที่'] === area).length)} รายการที่ส่งมา)`),
         years.length < 3 && h('p', { className: 'warn' }, 'EdPEx ดูแนวโน้มอย่างน้อย 3 ปี ข้อมูลตอนนี้ยังไม่ถึง'),
-        h('button', { className: 'btn main', type: 'button', onclick: () => save(items, years).catch(e => { $('status').textContent = e.message; }) }, 'บันทึกเป็น Excel รวมของคณะ')),
+        h('button', { className: 'btn main', type: 'button', onclick: () => save(items, years).catch(e => { $('status').textContent = e.message; }) }, area ? `บันทึกเป็น Excel ของพื้นที่${area}` : 'บันทึกเป็น Excel รวมของคณะ')),
       h('section', { className: 'card' }, h('h2', null, 'ค่าเป้าหมายและคู่เทียบ'),
         h('p', { className: 'muted' }, 'กรอกเฉพาะที่มี ค่าจะจำไว้ในเบราว์เซอร์เครื่องนี้'),
         h('label', { className: 'f' }, 'ชื่อคู่เทียบ', h('input', { type: 'text', value: goals.peer || '', onchange: e => setGoal('peer', e.target.value) })),
@@ -153,19 +156,19 @@
   }
 
   async function save(items, years) {
-    const list = [['ปีงบประมาณ', 'ชื่อกิจกรรมหรือผลงาน', 'วันที่', 'ตัวชี้วัด', 'หมวด EdPEx', 'จำนวนเงิน (บาท)', 'ผู้มีส่วนร่วม', 'สาขาวิชา', 'เลขอ้างอิง', 'ผลที่เกิดขึ้น'],
-      ...[...items].sort((a, b) => a.year - b.year).map(x => [x.year || '', x.title, x.date, x.codes.join(', '), x.groups.join(', '), x.amount || '', x.people.join(', '), x.majors.join(', '), x.ref, x.impact])];
+    const list = [['ปีงบประมาณ', 'ชื่อกิจกรรมหรือผลงาน', 'วันที่', 'ตัวชี้วัด', 'หมวด EdPEx', 'จำนวนเงิน (บาท)', 'ผู้มีส่วนร่วม', 'พื้นที่', 'สาขาวิชา', 'เลขอ้างอิง', 'ผลที่เกิดขึ้น'],
+      ...[...items].sort((a, b) => a.year - b.year).map(x => [x.year || '', x.title, x.date, x.codes.join(', '), x.groups.join(', '), x.amount || '', x.people.join(', '), x.areas.join(', '), x.majors.join(', '), x.ref, x.impact])];
     const sum = [['ตัวชี้วัด', 'ปีงบประมาณ', 'ผลของคณะ', 'หน่วย', 'เป้าหมาย', 'คู่เทียบ', 'ชื่อคู่เทียบ'],
       ...METRICS.flatMap(m => years.map(y => [m.label, y, value(items, m, y), m.unit, goal(m.id, y, 't') ?? '', goal(m.id, y, 'c') ?? '', goals.peer || '']))];
-    const blob = await pack([['ผลงานรวม', list, [12, 50, 12, 16, 18, 16, 40, 24, 22, 50]], ['สรุปรายปี', sum, [60, 14, 14, 8, 12, 12, 24]]]);
-    const a = h('a', { href: URL.createObjectURL(blob), download: 'EdPEx_รวมคณะ.xlsx' });
+    const blob = await pack([['ผลงานรวม', list, [12, 50, 12, 16, 18, 16, 40, 22, 24, 22, 50]], ['สรุปรายปี', sum, [60, 14, 14, 8, 12, 12, 24]]]);
+    const a = h('a', { href: URL.createObjectURL(blob), download: area ? `EdPEx_${area}.xlsx` : 'EdPEx_รวมคณะ.xlsx' });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 3e4);
   }
 
   $('files').addEventListener('change', async e => {
     const bad = [];
-    rows = []; split = new Set(); files = 0;
+    rows = []; split = new Set(); files = 0; area = '';
     $('status').textContent = 'กำลังอ่านไฟล์';
     for (const f of e.target.files) {
       try { rows.push(...await readRows(f)); files++; } catch (err) { bad.push(`${f.name}: ${/[\u0e00-\u0e7f]/.test(err.message) ? err.message : 'ไม่ใช่ไฟล์ Excel ที่อ่านได้'}`); }

@@ -962,7 +962,7 @@
   }
 
   /* ---------- เข้าระบบและเจ้าของแฟ้ม ---------- */
-  const complete = p => !!(p.name && MAJORS.includes(p.major) && p.faculty && (!Drive.on || p.account === Drive.owner)
+  const complete = p => !!(p.name && Edpex.inArea(p.area, p.major) && p.faculty && (!Drive.on || p.account === Drive.owner)
     && (!Drive.person || (p.first === Drive.person.first && p.last === Drive.person.last)));
   function viewLogin() {
     if (window.STAFF_API && !Drive.verified) {
@@ -981,7 +981,6 @@
       h('label.check', null, own, h('span', null, 'เครื่องนี้เป็นของฉันคนเดียว ไม่ต้องเข้าระบบทุกครั้งที่เปิด (ตรวจใหม่ทุก 30 วัน)')));
   }
   const FACULTY = 'คณะบริหารธุรกิจ';
-  const MAJORS = Edpex.DEPTS.map(([name]) => name);        // 6 สาขาของคณะ แก้ที่ edpex.js
   const POSITIONS = ['อาจารย์', 'ผู้ช่วยศาสตราจารย์', 'รองศาสตราจารย์', 'ศาสตราจารย์'];
   // ปุ่มเดียวได้ทั้งคำนำหน้าชื่อและตำแหน่ง
   const RANKS = { 'อ.': 0, 'อ.ดร.': 0, 'ผศ.': 1, 'ผศ.ดร.': 1, 'รศ.': 2, 'รศ.ดร.': 2, 'ศ.': 3, 'ศ.ดร.': 3 };
@@ -1008,10 +1007,20 @@
     let rank = fits ? old : p.position ? OTHER : '';
     const rankPick = choices1('ตำแหน่ง', [...Object.keys(RANKS).map(v => [v, v]), ...(!fits && p.position ? [[OTHER, `ใช้คำเดิม: ${p.title || p.position}`]] : [])], rank, 'ranks', v => { rank = v; });
 
-    // ชื่อสาขาเดิมที่ไม่อยู่ใน 6 สาขา ต้องเลือกใหม่
-    let major = MAJORS.includes(p.major) ? p.major : '';
-    inputs.major = { value: major };
-    const majorPick = choices1('สาขาวิชา', Edpex.DEPTS.map(([v, covers]) => [v, [v, h('small', null, covers)]]), major, 'majors', v => { major = v; inputs.major.value = v; });
+    // เลือกพื้นที่ก่อน แล้วจึงแสดงสาขาของพื้นที่นั้น ค่าเดิมที่ไม่ตรงรายการต้องเลือกใหม่
+    let area = p.area in Edpex.AREAS ? p.area : '';
+    let major = Edpex.inArea(area, p.major) ? p.major : '';
+    inputs.area = { value: area }; inputs.major = { value: major };
+    const majorBox = h('div');
+    const drawMajors = () => majorBox.replaceChildren(area
+      ? choices1('สาขาวิชา', Edpex.AREAS[area].map(([v, covers]) => [v, [v, covers && h('small', null, covers)]]), major, 'majors', v => { major = v; inputs.major.value = v; })
+      : h('p.muted', null, 'แตะเลือกพื้นที่ก่อน'));
+    const areaPick = choices1('พื้นที่', Object.keys(Edpex.AREAS).map(v => [v, v]), area, 'areas', v => {
+      area = v; inputs.area.value = v;
+      if (!Edpex.inArea(v, major)) major = inputs.major.value = '';
+      drawMajors();
+    });
+    drawMajors();
 
     const sure = h('input', { type: 'checkbox', checked: p.account === Drive.owner && !!p.name });
     return [
@@ -1020,14 +1029,16 @@
       h('div.group', null, h('h3', null, 'ตำแหน่ง'), rankPick),
       field('first', 'ชื่อ', { readOnly: !!reg }), field('last', 'นามสกุล', { readOnly: !!reg }),
       reg && h('p.muted', null, 'ชื่อและนามสกุลมาจากทะเบียนอาจารย์ ถ้าไม่ถูกต้องให้แจ้งผู้ดูแลแอป'),
-      h('div.group', null, h('h3', null, 'สาขาวิชา'), p.major && !MAJORS.includes(p.major) && h('p.warn', null, `สาขาที่เคยบันทึกไว้ "${p.major}" ไม่อยู่ในรายการ กรุณาเลือกใหม่ ข้อมูลอื่นยังอยู่ครบ`), majorPick),
+      h('div.group', null, h('h3', null, 'พื้นที่'), p.major && !Edpex.inArea(p.area, p.major) && h('p.warn', null, `เคยบันทึกสาขา "${p.major}" ไว้ กรุณาเลือกพื้นที่และตรวจสาขาอีกครั้ง ข้อมูลอื่นยังอยู่ครบ`), areaPick),
+      h('div.group', null, h('h3', null, 'สาขาวิชา'), majorBox),
       Drive.on && h('label.check', null, sure, h('span', null, 'ฉันเป็นเจ้าของบัญชีนี้ และชื่อด้านบนเป็นชื่อของฉัน')),
       h('button.btn.main', { onclick: async () => {
         const v = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim().replace(/\s+/g, ' ')]));
         v.title = rank === OTHER ? p.title || '' : rank;
         v.position = rank === OTHER ? p.position : rank ? POSITIONS[RANKS[rank]] : '';
         const need = [[v.position, rankPick.firstChild, 'กรุณาแตะเลือกตำแหน่ง'], [v.first, inputs.first, 'กรุณาพิมพ์ชื่อ'], [v.last, inputs.last, 'กรุณาพิมพ์นามสกุล'],
-          [v.major, majorPick.firstChild, 'กรุณาแตะเลือกสาขาวิชา']].find(([x]) => !x);
+          [v.area, areaPick.firstChild, 'กรุณาแตะเลือกพื้นที่'],
+          [v.major, majorBox.querySelector('button'), 'กรุณาแตะเลือกสาขาวิชา']].find(([x]) => !x);
         if (need) { need[1].focus(); return toast(need[2]); }
         if (Drive.on && !sure.checked) { sure.focus(); return toast('กรุณายืนยันว่าเป็นเจ้าของบัญชีนี้'); }
         // ตัวย่อตำแหน่งเขียนติดกับชื่อ ส่วนคำอื่นเว้นวรรคตามเดิม
@@ -1088,7 +1099,7 @@
 
   const ownerCard = (...more) => {
     const p = profile();
-    return h('section.card', null, title('user-round', 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
+    return h('section.card', null, title('user-round', 'เจ้าของแฟ้ม'), h('div', null, h('b', null, p.name), h('p', null, `สาขาวิชา${p.major}  พื้นที่${p.area}  ${p.faculty}`), p.account && h('p.muted', null, p.account)),
       h('button.btn', { onclick: editOwner }, 'แก้ไขชื่อและสาขา'), more);
   };
   let edYear = '';
