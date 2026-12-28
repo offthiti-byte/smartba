@@ -1013,7 +1013,7 @@
     inputs.area = { value: area }; inputs.major = { value: major };
     const majorBox = h('div');
     const drawMajors = () => majorBox.replaceChildren(area
-      ? choices1('สาขาวิชา', Edpex.AREAS[area].map(([v, covers]) => [v, [v, covers && h('small', null, covers)]]), major, 'majors', v => { major = v; inputs.major.value = v; })
+      ? choices1('สาขาวิชา', Edpex.AREAS[area].map(v => [v, v]), major, 'majors', v => { major = v; inputs.major.value = v; })
       : h('p.muted', null, 'แตะเลือกพื้นที่ก่อน'));
     const areaPick = choices1('พื้นที่', Object.keys(Edpex.AREAS).map(v => [v, v]), area, 'areas', v => {
       area = v; inputs.area.value = v;

@@ -113,7 +113,7 @@
   const table = (head, body) => h('div', { className: 'scroll' }, h('table', null, h('thead', null, h('tr', null, head.map(x => h('th', null, x)))), h('tbody', null, body.map(r => h('tr', null, r.map(x => h('td', null, x)))))));
 
   function byDept(items) {
-    const names = area ? AREAS[area].map(([n]) => n) : DEPTS;
+    const names = area ? AREAS[area] : DEPTS;
     const other = items.filter(x => x.majors.some(m => !names.includes(m)) || !x.majors.length);
     return [...names.map(n => [n, items.filter(x => x.majors.includes(n))]), ...(other.length ? [['อื่น ๆ หรือไม่ระบุ (ไฟล์รุ่นเก่า)', other]] : [])];
   }
