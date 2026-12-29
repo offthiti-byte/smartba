@@ -1,0 +1,24 @@
+{
+  "name": "SmartBA Connect — สายตรงนักศึกษา คณะบริหารธุรกิจ มทร.รัตนโกสินทร์",
+  "short_name": "SmartBA Connect",
+  "description": "สายตรงนักศึกษาคณะบริหารธุรกิจ มทร.รัตนโกสินทร์ ทั้ง 3 พื้นที่ (ผ่อนผันค่าเทอม อัดเสียงร้องเรียน และแจ้งเบาะแสนิรนาม 100%)",
+  "start_url": "./student/",
+  "scope": "./student/",
+  "display": "standalone",
+  "background_color": "#881337",
+  "theme_color": "#9F1239",
+  "icons": [
+    {
+      "src": "./icons/smartba-connect-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/smartba-connect-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

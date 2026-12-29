@@ -1,0 +1,24 @@
+{
+  "name": "SmartBA — คณะบริหารธุรกิจ มทร.รัตนโกสินทร์",
+  "short_name": "SmartBA",
+  "description": "ระบบประเมินผลการปฏิบัติงานสายวิชาการแบบไร้กระดาษครบ 100% และศูนย์ข้อมูล EdPEx คณะบริหารธุรกิจ มทร.รัตนโกสินทร์",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1E225C",
+  "theme_color": "#2B2D7C",
+  "icons": [
+    {
+      "src": "./icons/smartba-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/smartba-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
