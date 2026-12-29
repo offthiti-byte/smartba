@@ -1,40 +1,4 @@
-<!doctype html>
-<html lang="th">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>รวมข้อมูล EdPEx คณะบริหารธุรกิจ</title>
-<link rel="stylesheet" href="app.css">
-<style>
-main.admin { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-.scroll { overflow-x: auto; }
-.admin table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-.admin th, .admin td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
-.admin td input { width: 6.5em; min-height: 40px; padding: 4px 8px; font-size: 16px; border: 1px solid var(--muted); border-radius: 8px; background: var(--card); color: inherit; }
-.charts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-.charts figure { margin: 0; min-width: 0; }
-.charts figcaption { font-weight: 600; }
-.charts svg { width: 100%; height: auto; }
-.charts text { fill: var(--ink); font-size: 12px; }
-.bar { fill: #2a78d6; } .goal { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 3; } .peer { fill: #eb6834; stroke: var(--card); stroke-width: 2; }
-.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .9rem; }
-.key span { color: var(--ink); font-size: .9rem; }
-.key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }
-</style>
-</head>
-<body>
-<main class="admin">
-  <section class="card"><h1>รวมข้อมูล EdPEx ของคณะ</h1>
-    <p>สำหรับผู้ดูแล เลือกไฟล์ Excel ที่อาจารย์ส่งมาจากปุ่ม "ส่งออกข้อมูล EdPEx" พร้อมกันได้ทุกไฟล์</p>
-    <p class="muted">ไฟล์ถูกอ่านในเครื่องนี้เท่านั้น หน้านี้ไม่ส่งข้อมูลออกไปที่ใด และไม่เก็บรายชื่อหรือผลงานไว้หลังปิดหน้า</p>
-    <label class="f">ไฟล์ของอาจารย์ (.xlsx)<input type="file" id="files" accept=".xlsx" multiple></label>
-    <p id="status" role="status"></p></section>
-  <div id="out"></div>
-</main>
-<script src="vendor/jszip.min.js"></script>
-<script src="edpex.js"></script>
-<script src="admin.js"></script>
-</body>
-</html>
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BA Folio ย้ายที่อยู่แล้ว</title>
+<script>location.replace('https://offthiti-byte.github.io/ba-folio/admin.html'+location.search+location.hash)</script>
+<style>body{font:18px/1.7 sans-serif;margin:15vh auto;max-width:22em;padding:0 1em;text-align:center;color:#22215f}a{display:inline-block;padding:.7em 1.4em;border-radius:12px;background:#22215f;color:#fff;text-decoration:none}</style></head>
+<body><p>BA Folio ย้ายที่อยู่แล้ว ข้อมูลเดิมในเครื่องนี้ยังอยู่ครบ</p><a href="https://offthiti-byte.github.io/ba-folio/admin.html">เปิด BA Folio</a></body></html>
